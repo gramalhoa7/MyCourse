@@ -177,7 +177,7 @@ public static class QuestionsRoute
         });
 
         // Resolução da questão: é para onde os links do gabarito do PDF levam.
-        // Qualquer pessoa logada. (Quando existir o histórico de respostas, vale exigir que o aluno já tenha respondido.)
+        // Exige login e plano que libere a matéria da questão.
         app.MapGet("Questions/{id:int}/Resolution", async (DBContext context, int id, UserManager<Users> userManager, ClaimsPrincipal user) =>
         {
             var userId = userManager.GetCurrentUserId(user);
@@ -201,6 +201,8 @@ public static class QuestionsRoute
                 .FirstOrDefaultAsync();
 
             if (resolution == null) return Results.NotFound();
+            if (!await context.HasAccessAsync(user, userId.Value, resolution.Matter))
+                return RouteHelpers.NoAccess();
             return Results.Ok(resolution);
         });
 

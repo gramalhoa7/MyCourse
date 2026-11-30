@@ -19,23 +19,55 @@ public static class PlansRoute
             other.Highlight = false;
     }
 
+    // Resposta do plano (com as matérias). Não devolvemos a entidade direto para não criar ciclo no JSON.
+    private static object ToResponse(Plans p) => new
+    {
+        p.Id,
+        p.Name,
+        p.Description,
+        p.Price,
+        p.PlanTimeSpanId,
+        p.Highlight,
+        p.Order,
+        p.Status,
+        Matters = p.PlanMatters.Select(m => m.Matter).OrderBy(m => m).ToList()
+    };
+
+    // Matérias do pedido: pelo menos uma, todas válidas, sem repetir
+    private static (List<Matters>? Matters, string? Error) ParseMatters(PlansRequest req)
+    {
+        var matters = (req.Matters ?? new()).Distinct().ToList();
+        if (matters.Count == 0) return (null, "Choose at least one matter.");
+        if (matters.Any(m => !Enum.IsDefined(m))) return (null, "Invalid matter.");
+        return (matters, null);
+    }
+
     public static void PlansRoutes(this WebApplication app)
     {
         app.MapGet("Plans", async (DBContext context) =>
         {
-            return Results.Ok(await context.Plans.Where(i => i.Status == true).OrderBy(o => o.Order).ToListAsync());
+            var plans = await context.Plans
+                .Include(p => p.PlanMatters)
+                .Where(i => i.Status == true)
+                .OrderBy(o => o.Order)
+                .ToListAsync();
+            return Results.Ok(plans.Select(ToResponse));
         });
 
         app.MapGet("AllPlans", async (DBContext context) =>
         {
-            return Results.Ok(await context.Plans.ToListAsync());
-        });
+            var plans = await context.Plans.Include(p => p.PlanMatters).ToListAsync();
+            return Results.Ok(plans.Select(ToResponse));
+        }).RequireAuthorization(o => o.RequireRole(Roles.Admin, Roles.Staff));
 
         // Criar plano. A ordem escolhida abre espaço: quem estava nela (ou depois) desce uma posição.
         app.MapPost("Plans", async (DBContext context, PlansRequest req, UserManager<Users> userManager, ClaimsPrincipal user) =>
         {
             var userId = userManager.GetCurrentUserId(user);
             if (userId == null) return Results.Unauthorized();
+
+            var (matters, error) = ParseMatters(req);
+            if (matters == null) return Results.BadRequest(error);
 
             var maxOrder = await context.Plans
                 .Where(p => p.Status == true)
@@ -51,15 +83,20 @@ public static class PlansRoute
             foreach (var other in toShift)
                 other.Order++;
 
+            if (req.Price < 0) return Results.BadRequest();
+
             var plan = new Plans(req.Name, req.Description, req.Price, req.PlanTimeSpanId, req.Highlight, order);
+
+            foreach (var matter in matters)
+                plan.PlanMatters.Add(new PlanMatters { Matter = matter });
 
             if (plan.Highlight == true)
                 await ClearOtherHighlightsAsync(context, 0);
 
             context.Plans.Add(plan);
             await context.SaveChangesAsync();   // tudo numa transação só
-            return Results.Ok(plan);
-        });
+            return Results.Ok(ToResponse(plan));
+        }).RequireAuthorization(o => o.RequireRole(Roles.Admin, Roles.Staff));
 
         // Editar plano. Se vier uma ordem nova, só os planos entre a posição antiga e a nova se movem.
         app.MapPut("Plans/{id:int}", async (DBContext context, int id, PlansRequest req, UserManager<Users> userManager, ClaimsPrincipal user) =>
@@ -67,7 +104,10 @@ public static class PlansRoute
             var userId = userManager.GetCurrentUserId(user);
             if (userId == null) return Results.Unauthorized();
 
-            var plan = await context.Plans.FirstOrDefaultAsync(o => o.Id == id);
+            var (matters, error) = ParseMatters(req);
+            if (matters == null) return Results.BadRequest(error);
+
+            var plan = await context.Plans.Include(p => p.PlanMatters).FirstOrDefaultAsync(o => o.Id == id);
             if (plan == null) return Results.NotFound();
 
             // Sem ordem no pedido: o plano continua onde está
@@ -113,9 +153,15 @@ public static class PlansRoute
             plan.PlanTimeSpanId = req.PlanTimeSpanId;
             plan.Highlight = req.Highlight;
 
+            // Matérias: remove as que saíram e acrescenta as novas
+            var toRemove = plan.PlanMatters.Where(m => !matters.Contains(m.Matter)).ToList();
+            context.PlanMatters.RemoveRange(toRemove);
+            foreach (var matter in matters.Where(m => plan.PlanMatters.All(x => x.Matter != m)))
+                plan.PlanMatters.Add(new PlanMatters { Matter = matter });
+
             await context.SaveChangesAsync();
-            return Results.Ok(plan);
-        });
+            return Results.Ok(ToResponse(plan));
+        }).RequireAuthorization(o => o.RequireRole(Roles.Admin, Roles.Staff));
 
         // "Apagar" plano: desativa (Status = false) e fecha o buraco na ordem.
         // Não apaga de verdade porque contratos antigos ainda apontam para ele.
@@ -144,6 +190,6 @@ public static class PlansRoute
 
             await context.SaveChangesAsync();
             return Results.Ok();
-        });
+        }).RequireAuthorization(o => o.RequireRole(Roles.Admin, Roles.Staff));
     }
 }

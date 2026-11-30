@@ -22,39 +22,6 @@ namespace MyCourseAPI.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
-            modelBuilder.Entity("Contracts", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<DateTime>("EndDate")
-                        .HasColumnType("datetime2");
-
-                    b.Property<bool>("IsActive")
-                        .HasColumnType("bit");
-
-                    b.Property<int>("PlanId")
-                        .HasColumnType("int");
-
-                    b.Property<decimal>("PricePaid")
-                        .HasColumnType("decimal(18,2)");
-
-                    b.Property<DateTime>("StartDate")
-                        .HasColumnType("datetime2");
-
-                    b.Property<Guid>("UserId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("PlanId");
-
-                    b.HasIndex("UserId");
-
-                    b.ToTable("Contracts");
-                });
-
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRole<System.Guid>", b =>
                 {
                     b.Property<Guid>("Id")
@@ -395,6 +362,45 @@ namespace MyCourseAPI.Migrations
                     b.ToTable("Comments");
                 });
 
+            modelBuilder.Entity("MyCourse.Models.Contracts", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("EndDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("PaidAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("PlanId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("PricePaid")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<DateTime?>("StartDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PlanId");
+
+                    b.HasIndex("UserId", "Status");
+
+                    b.ToTable("Contracts");
+                });
+
             modelBuilder.Entity("MyCourse.Models.Lists", b =>
                 {
                     b.Property<int>("Id")
@@ -521,15 +527,13 @@ namespace MyCourseAPI.Migrations
                     b.Property<int>("Matter")
                         .HasColumnType("int");
 
-                    b.Property<int>("MatterId")
-                        .HasColumnType("int");
-
                     b.Property<int>("PlanId")
                         .HasColumnType("int");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("PlanId");
+                    b.HasIndex("PlanId", "Matter")
+                        .IsUnique();
 
                     b.ToTable("PlanMatters");
                 });
@@ -611,14 +615,42 @@ namespace MyCourseAPI.Migrations
                     b.Property<bool>("Status")
                         .HasColumnType("bit");
 
-                    b.Property<long>("TestTime")
-                        .HasColumnType("bigint");
-
                     b.HasKey("Id");
 
                     b.HasIndex("PlanTimeSpanId");
 
                     b.ToTable("Plans");
+                });
+
+            modelBuilder.Entity("MyCourse.Models.QuestionAnswers", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("AnsweredAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsCorrect")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Letter")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(1)");
+
+                    b.Property<int>("QuestionId")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("QuestionId");
+
+                    b.HasIndex("UserId", "QuestionId");
+
+                    b.ToTable("QuestionAnswers");
                 });
 
             modelBuilder.Entity("MyCourse.Models.Questions", b =>
@@ -712,6 +744,10 @@ namespace MyCourseAPI.Migrations
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
 
                     b.Property<int>("SubjectId")
                         .HasColumnType("int");
@@ -1735,6 +1771,12 @@ namespace MyCourseAPI.Migrations
                     b.Property<string>("Description")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<double>("Duration")
+                        .HasColumnType("float");
+
+                    b.Property<int>("Order")
+                        .HasColumnType("int");
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
@@ -1751,25 +1793,6 @@ namespace MyCourseAPI.Migrations
                     b.HasIndex("TopicId");
 
                     b.ToTable("Videos");
-                });
-
-            modelBuilder.Entity("Contracts", b =>
-                {
-                    b.HasOne("MyCourse.Models.Plans", "Plan")
-                        .WithMany()
-                        .HasForeignKey("PlanId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("MyCourse.Models.Users", "User")
-                        .WithMany()
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("Plan");
-
-                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<System.Guid>", b =>
@@ -1872,6 +1895,25 @@ namespace MyCourseAPI.Migrations
                     b.Navigation("Video");
                 });
 
+            modelBuilder.Entity("MyCourse.Models.Contracts", b =>
+                {
+                    b.HasOne("MyCourse.Models.Plans", "Plan")
+                        .WithMany()
+                        .HasForeignKey("PlanId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("MyCourse.Models.Users", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Plan");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("MyCourse.Models.Lists", b =>
                 {
                     b.HasOne("MyCourse.Models.Users", "Owner")
@@ -1933,7 +1975,7 @@ namespace MyCourseAPI.Migrations
             modelBuilder.Entity("MyCourse.Models.PlanMatters", b =>
                 {
                     b.HasOne("MyCourse.Models.Plans", "Plan")
-                        .WithMany()
+                        .WithMany("PlanMatters")
                         .HasForeignKey("PlanId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
@@ -1950,6 +1992,25 @@ namespace MyCourseAPI.Migrations
                         .IsRequired();
 
                     b.Navigation("PlanTimeSpan");
+                });
+
+            modelBuilder.Entity("MyCourse.Models.QuestionAnswers", b =>
+                {
+                    b.HasOne("MyCourse.Models.Questions", "Question")
+                        .WithMany()
+                        .HasForeignKey("QuestionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("MyCourse.Models.Users", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Question");
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("MyCourse.Models.Questions", b =>
@@ -2044,6 +2105,11 @@ namespace MyCourseAPI.Migrations
                     b.Navigation("Objectives");
 
                     b.Navigation("Questions");
+                });
+
+            modelBuilder.Entity("MyCourse.Models.Plans", b =>
+                {
+                    b.Navigation("PlanMatters");
                 });
 
             modelBuilder.Entity("MyCourse.Models.Questions", b =>

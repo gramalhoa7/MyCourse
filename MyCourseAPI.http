@@ -1,6 +1,33 @@
 @MyCourseAPI_HostAddress = http://localhost:5028
 
-GET {{MyCourseAPI_HostAddress}}/weatherforecast/
+### Cadastro
+POST {{MyCourseAPI_HostAddress}}/register
+Content-Type: application/json
+
+{
+  "email": "aluno@exemplo.com",
+  "password": "Senha@123"
+}
+
+### Login (devolve o accessToken)
+POST {{MyCourseAPI_HostAddress}}/login
+Content-Type: application/json
+
+{
+  "email": "aluno@exemplo.com",
+  "password": "Senha@123"
+}
+
+### Planos ativos (público)
+GET {{MyCourseAPI_HostAddress}}/Plans
 Accept: application/json
 
-###
+### Todos os planos (só Admin/Staff)
+GET {{MyCourseAPI_HostAddress}}/AllPlans
+Authorization: Bearer {{token}}
+Accept: application/json
+
+### Aulas de uma matéria (precisa de login)
+GET {{MyCourseAPI_HostAddress}}/Lessons?mat=Matemática
+Authorization: Bearer {{token}}
+Accept: application/json

@@ -5,7 +5,7 @@ namespace MyCourse.Data;
 
 public static class RoleSeeder
 {
-    // Cria os papéis Admin e Staff e, se existir "Seed:AdminEmail" na configuração,
+    // Cria os papéis (Admin, Staff, Support e Student) e, se existir "Seed:AdminEmail" na configuração,
     // torna essa conta administradora (a conta precisa já estar cadastrada).
     public static async Task SeedAsync(IServiceProvider services, IConfiguration config)
     {
@@ -17,7 +17,7 @@ public static class RoleSeeder
             var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole<Guid>>>();
             var userManager = scope.ServiceProvider.GetRequiredService<UserManager<Users>>();
 
-            foreach (var role in new[] { Roles.Admin, Roles.Staff })
+            foreach (var role in Roles.All)
             {
                 if (!await roleManager.RoleExistsAsync(role))
                     await roleManager.CreateAsync(new IdentityRole<Guid>(role));

@@ -103,12 +103,15 @@ public static class ListPdf
         return null;
     }
 
-    // Monta o endereço da resolução a partir do modelo (ex: https://meusite.com/resolucao/{id})
-    private static string? BuildResolutionUrl(string? template, int questionId)
+    // Monta o endereço da resolução a partir do modelo.
+    // {listId} = Id da lista, {id} = Id da questão (ex: https://meusite.com/lista/{listId}/resolucoes#questao-{id})
+    private static string? BuildResolutionUrl(string? template, int listId, int questionId)
     {
         if (string.IsNullOrWhiteSpace(template)) return null;
 
-        var url = template.Replace("{id}", questionId.ToString());
+        var url = template
+            .Replace("{listId}", listId.ToString())
+            .Replace("{id}", questionId.ToString());
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) return null;
         if (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp) return null;
 
@@ -178,7 +181,7 @@ public static class ListPdf
                 Answer = lq.Question.Alternatives.Any(a => a.IsCorrect)
                     ? string.Join(", ", lq.Question.Alternatives.Where(a => a.IsCorrect).OrderBy(a => a.Letter).Select(a => a.Letter))
                     : "—",
-                Url = BuildResolutionUrl(resolutionUrlTemplate, lq.Question.Id)
+                Url = BuildResolutionUrl(resolutionUrlTemplate, list.Id, lq.Question.Id)
             })
             .ToList();
 

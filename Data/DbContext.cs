@@ -25,6 +25,7 @@ namespace MyCourse.Data
         public DbSet<ListsQuestions> ListsQuestions { get; set; }
         public DbSet<Questions> Questions { get; set; }
         public DbSet<Alternatives> Alternatives { get; set; }
+        public DbSet<QuestionAnswers> QuestionAnswers { get; set; }
         public DbSet<Contracts> Contracts { get; set; }
         public DbSet<UserSettings> Settings { get; set; }
         protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -242,10 +243,6 @@ namespace MyCourse.Data
                 .Property(p => p.Duration)
                 .HasConversion<long>();
 
-            modelBuilder.Entity<Plans>()
-                .Property(p => p.TestTime)
-                .HasConversion<long>();
-
 
             //sei n
 
@@ -265,6 +262,32 @@ namespace MyCourse.Data
                 .WithMany()
                 .HasForeignKey(a => a.UserId)
                 .OnDelete(DeleteBehavior.Restrict);
+
+            // Histórico de respostas dos alunos: cada tentativa é uma linha.
+            // O índice acelera "minhas respostas" e "minhas respostas desta questão".
+            modelBuilder.Entity<QuestionAnswers>(entity =>
+            {
+                entity.HasIndex(a => new { a.UserId, a.QuestionId });
+
+                entity.HasOne(a => a.User)
+                      .WithMany()
+                      .HasForeignKey(a => a.UserId)
+                      .OnDelete(DeleteBehavior.Cascade);
+
+                entity.HasOne(a => a.Question)
+                      .WithMany()
+                      .HasForeignKey(a => a.QuestionId)
+                      .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            // Um plano não repete a mesma matéria
+            modelBuilder.Entity<PlanMatters>()
+                .HasIndex(pm => new { pm.PlanId, pm.Matter })
+                .IsUnique();
+
+            // Acelera "tenho contrato ativo?", que roda em quase toda rota protegida
+            modelBuilder.Entity<Contracts>()
+                .HasIndex(c => new { c.UserId, c.Status });
 
 
             //problema cascata suporte

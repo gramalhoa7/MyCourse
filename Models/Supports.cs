@@ -22,5 +22,7 @@ public class Supports
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
+    public string Status { get; set; } = string.Empty;
+
     public ICollection<SupportAnswers> Answers { get; set; } = new List<SupportAnswers>();
 }

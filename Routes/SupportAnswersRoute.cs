@@ -28,8 +28,7 @@ public static class SupportAnswersRoute
             if (support == null)
                 return Results.NotFound("Support not found.");
 
-            bool isStaff = user.IsInRole("Support")
-                        || user.IsInRole("Admin");
+            bool isStaff = user.IsSupportTeam();
 
             if (support.UserId != userId && !isStaff)
                 return Results.Forbid();
@@ -55,8 +54,7 @@ public static class SupportAnswersRoute
             if (userId == null)
                 return Results.Unauthorized();
 
-            if (!user.IsInRole("Support") &&
-                !user.IsInRole("Admin"))
+            if (!user.IsSupportTeam())
                 return Results.Forbid();
 
             if (string.IsNullOrWhiteSpace(req.Text))
@@ -74,6 +72,9 @@ public static class SupportAnswersRoute
                 req.Text
             );
 
+            var support = await context.Supports.FirstOrDefaultAsync(o => o.Id == id);
+            support.Status = "Responded";
+
             context.SupportAnswers.Add(answer);
 
             await context.SaveChangesAsync();
@@ -82,7 +83,7 @@ public static class SupportAnswersRoute
                 $"Supports/{id}/Answers/{answer.Id}",
                 answer
             );
-        }).RequireAuthorization(o => o.RequireRole("Adm", "Staff", "Support"));
+        }).RequireAuthorization(o => o.RequireRole(Roles.Admin, Roles.Staff, Roles.Support));
 
         // Editar resposta
         app.MapPut("Supports/{id:guid}/Answers/{answerId:guid}", async (
@@ -98,8 +99,7 @@ public static class SupportAnswersRoute
             if (userId == null)
                 return Results.Unauthorized();
 
-            if (!user.IsInRole("Support") &&
-                !user.IsInRole("Admin"))
+            if (!user.IsSupportTeam())
                 return Results.Forbid();
 
             if (string.IsNullOrWhiteSpace(req.Text))
@@ -123,7 +123,7 @@ public static class SupportAnswersRoute
             await context.SaveChangesAsync();
 
             return Results.Ok(answer);
-        }).RequireAuthorization(o => o.RequireRole("Adm", "Staff", "Support"));
+        }).RequireAuthorization(o => o.RequireRole(Roles.Admin, Roles.Staff, Roles.Support));
 
         // Excluir resposta
         app.MapDelete("Supports/{id:guid}/Answers/{answerId:guid}", async (
@@ -138,8 +138,7 @@ public static class SupportAnswersRoute
             if (userId == null)
                 return Results.Unauthorized();
 
-            if (!user.IsInRole("Support") &&
-                !user.IsInRole("Admin"))
+            if (!user.IsSupportTeam())
                 return Results.Forbid();
 
             var answer = await context.SupportAnswers
@@ -157,6 +156,6 @@ public static class SupportAnswersRoute
             await context.SaveChangesAsync();
 
             return Results.Ok();
-        }).RequireAuthorization(o => o.RequireRole("Adm", "Staff", "Support"));
+        }).RequireAuthorization(o => o.RequireRole(Roles.Admin, Roles.Staff, Roles.Support));
     }
 }

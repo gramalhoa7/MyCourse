@@ -1,0 +1,21 @@
+## Build
+bin/
+obj/
+[Dd]ebug/
+[Rr]elease/
+
+## IDEs
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.swp
+
+## Segredos e configuração local
+appsettings.Local.json
+secrets.json
+
+## Sistema
+.DS_Store
+Thumbs.db

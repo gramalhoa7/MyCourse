@@ -34,7 +34,7 @@ builder.Services.AddAuthorization();
 
 var app = builder.Build();
 
-// Cria os papéis Admin e Staff e promove a conta de Seed:AdminEmail
+// Cria os papéis e promove a conta de Seed:AdminEmail
 await RoleSeeder.SeedAsync(app.Services, app.Configuration);
 
 // Configure the HTTP request pipeline.
@@ -58,23 +58,13 @@ app.CommentAnswersRoutes();
 app.NotesRoutes();
 app.SettingsRoutes();
 app.PlansRoutes();
+app.ContractsRoutes();
 app.SupportsRoutes();
 app.SupportAnswersRoutes();
 app.QuestionsRoutes();
+app.QuestionAnswersRoutes();
 app.ListsRoutes();
 
 app.UseHttpsRedirection();
-
-//roles
-using (var scope = app.Services.CreateScope())
-{
-    var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole<Guid>>>();
-
-    foreach (var role in new[] {"Adm", "Staff", "Support", "Student"})
-    {
-        if (!await roleManager.RoleExistsAsync(role))
-            await roleManager.CreateAsync(new IdentityRole<Guid>(role));
-    }
-}
 
 app.Run();

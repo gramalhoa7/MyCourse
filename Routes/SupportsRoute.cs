@@ -43,12 +43,26 @@ public static class SupportsRoute
                 return Results.Unauthorized();
 
             var support = await context.Supports
+                .Where(o => o.Status != "Deleted")
                 .Include(s => s.Subject)
                 .FirstOrDefaultAsync(s =>
                     s.Id == id && s.UserId == userId);
 
             if (support == null)
                 return Results.NotFound();
+
+            return Results.Ok(support);
+        });
+
+        app.MapGet("Supports/All", async (DBContext context, UserManager<Users> userManager, ClaimsPrincipal user) =>
+        {
+            var userId = userManager.GetCurrentUserId(user);
+            if (userId == null) return Results.Unauthorized();
+
+            if (!user.IsSupportTeam())
+                return Results.Forbid();
+
+            var support = await context.Supports.ToListAsync();
 
             return Results.Ok(support);
         });
@@ -79,6 +93,7 @@ public static class SupportsRoute
                 req.Text,
                 userId.Value
             );
+            support.Status = "Wating";
 
             context.Supports.Add(support);
 
@@ -143,9 +158,7 @@ public static class SupportsRoute
             if (support == null)
                 return Results.NotFound();
 
-            context.Supports.Remove(support);
-
-            await context.SaveChangesAsync();
+            support.Status = "Deleted";
 
             return Results.Ok();
         });

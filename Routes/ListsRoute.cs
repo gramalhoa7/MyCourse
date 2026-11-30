@@ -183,9 +183,73 @@ public static class ListsRoute
 
             // Lista que a pessoa não pode ver responde 404, para não revelar que ela existe
             if (!CanView(list, userId.Value, isStaff, me?.Objective)) return Results.NotFound();
+            if (!await context.HasAccessAsync(user, userId.Value, list.Matter)) return RouteHelpers.NoAccess();
 
             var items = await LoadItemsAsync(context, id);
             return Results.Ok(ToDetail(list, items, isStaff));
+        });
+
+        // Área de resoluções da lista: é para onde o gabarito do PDF leva.
+        // Traz todas as questões com a resolução (texto, imagem e vídeo) e o que o aluno já respondeu.
+        // Não envia o gabarito: a letra certa só volta quando ele responde (POST Questions/{id}/Answers).
+        app.MapGet("Lists/{id:int}/Resolutions", async (DBContext context, int id, UserManager<Users> userManager, ClaimsPrincipal user) =>
+        {
+            var userId = userManager.GetCurrentUserId(user);
+            if (userId == null) return Results.Unauthorized();
+
+            var list = await context.Lists.Include(l => l.Objectives).FirstOrDefaultAsync(l => l.Id == id);
+            if (list == null) return Results.NotFound();
+
+            var me = await userManager.FindByIdAsync(userId.Value.ToString());
+            if (!CanView(list, userId.Value, user.IsStaff(), me?.Objective)) return Results.NotFound();
+            if (!await context.HasAccessAsync(user, userId.Value, list.Matter)) return RouteHelpers.NoAccess();
+
+            var items = await LoadItemsAsync(context, id);
+            var questionIds = items.Select(lq => lq.Question.Id).ToList();
+
+            // Tentativas do aluno nessas questões (da mais recente para a mais antiga)
+            var answers = await context.QuestionAnswers
+                .AsNoTracking()
+                .Where(a => a.UserId == userId && questionIds.Contains(a.QuestionId))
+                .OrderByDescending(a => a.AnsweredAt)
+                .Select(a => new { a.QuestionId, a.Letter, a.IsCorrect, a.AnsweredAt })
+                .ToListAsync();
+
+            var byQuestion = answers
+                .GroupBy(a => a.QuestionId)
+                .ToDictionary(g => g.Key, g => g.ToList());
+
+            var questions = items.Select(lq =>
+            {
+                byQuestion.TryGetValue(lq.Question.Id, out var mine);
+                return new
+                {
+                    lq.Order,
+                    lq.Question.Id,
+                    lq.Question.Content,
+                    lq.Question.ImageUrl,
+                    Topic = lq.Question.Topic.Name,
+                    lq.Question.Difficulty,
+                    Alternatives = lq.Question.Alternatives
+                        .OrderBy(a => a.Letter)
+                        .Select(a => new { a.Id, a.Letter, a.Content, a.ImageUrl }),
+                    lq.Question.ResolutionText,
+                    lq.Question.ResolutionImageUrl,
+                    lq.Question.ResolutionVideoUrl,
+                    Attempts = mine?.Count ?? 0,
+                    LastAnswer = mine?.FirstOrDefault()
+                };
+            }).ToList();
+
+            return Results.Ok(new
+            {
+                list.Id,
+                list.Title,
+                list.Matter,
+                Total = questions.Count,
+                Answered = questions.Count(q => q.Attempts > 0),
+                Questions = questions
+            });
         });
 
         // PDF da lista (gerado na hora, sempre com o conteúdo atual)
@@ -199,6 +263,7 @@ public static class ListsRoute
 
             var me = await userManager.FindByIdAsync(userId.Value.ToString());
             if (!CanView(list, userId.Value, user.IsStaff(), me?.Objective)) return Results.NotFound();
+            if (!await context.HasAccessAsync(user, userId.Value, list.Matter)) return RouteHelpers.NoAccess();
 
             var items = await LoadItemsAsync(context, id);
             if (items.Count == 0) return Results.BadRequest("This list has no questions.");
@@ -246,7 +311,7 @@ public static class ListsRoute
             await context.SaveChangesAsync();
 
             return Results.Ok(new { list.Id, list.Title, list.Matter, list.PreList, Questions = list.Questions.Count });
-        }).RequireAuthorization(o => o.RequireRole("Adm", "Staff", "Support", "Studant"));
+        }).RequireAuthorization();
 
         // Editar lista oficial: troca título, objetivos e a lista de questões (com a nova ordem)
         app.MapPut("Lists/{id:int}", async (DBContext context, int id, ListsRequest req, UserManager<Users> userManager, ClaimsPrincipal user) =>
@@ -278,7 +343,7 @@ public static class ListsRoute
             await transaction.CommitAsync();
 
             return Results.Ok(new { list.Id, list.Title, list.Matter, list.PreList, Questions = req.QuestionIds.Count });
-        }).RequireAuthorization(o => o.RequireRole("Adm", "Staff", "Support", "Studant"));
+        }).RequireAuthorization();
 
         // Apagar: a equipe apaga listas oficiais, o aluno apaga as próprias
         app.MapDelete("Lists/{id:int}", async (DBContext context, int id, UserManager<Users> userManager, ClaimsPrincipal user) =>
@@ -301,7 +366,7 @@ public static class ListsRoute
             context.Lists.Remove(list);   // as questões da lista saem junto (cascata); as questões em si continuam
             await context.SaveChangesAsync();
             return Results.Ok();
-        }).RequireAuthorization(o => o.RequireRole("Adm", "Staff", "Support", "Studant"));
+        }).RequireAuthorization();
 
         // Lista personalizada do aluno: uma matéria, número de questões, dificuldades e assuntos
         app.MapPost("Lists/Custom", async (DBContext context, CustomListsRequest req, UserManager<Users> userManager, ClaimsPrincipal user) =>
@@ -311,6 +376,8 @@ public static class ListsRoute
 
             if (!Enum.IsDefined(req.Matter))
                 return Results.BadRequest("Invalid matter.");
+            if (!await context.HasAccessAsync(user, userId.Value, req.Matter))
+                return RouteHelpers.NoAccess();
             if (req.Count < 1 || req.Count > MaxCustomQuestions)
                 return Results.BadRequest($"Count must be between 1 and {MaxCustomQuestions}.");
             if (req.Title is not null && req.Title.Length > 150)
@@ -369,6 +436,6 @@ public static class ListsRoute
             await context.SaveChangesAsync();
 
             return Results.Ok(new { list.Id, list.Title, list.Matter, Questions = questionIds.Count });
-        }).RequireAuthorization(o => o.RequireRole("Adm", "Staff", "Support", "Studant"));
+        }).RequireAuthorization();
     }
 }
