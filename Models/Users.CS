@@ -7,11 +7,12 @@ namespace MyCourse.Models
         public Users(){} //para o identity
         public string ProfilePhoto { get; set; } = string.Empty;
         public string Name { get; set; } = string.Empty;
-        public int? Age { get; set; }
+        public int? Age { get; set; } 
         public EducationalLevels? EducationalLevel { get; set; }
-        public DateTime? BirthDate { get; set; }
+        public DateTime? BirthDate { get; set; } 
         public Objectives? Objective { get; set; }
         public string City { get; set; } = string.Empty; //front
         public string State { get; set; } = string.Empty; //front
+        public string Status { get; set; } = string.Empty; 
     }
 }
