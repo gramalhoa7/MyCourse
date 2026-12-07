@@ -87,11 +87,13 @@ public static class QuestionsRoute
 
     public static void QuestionsRoutes(this WebApplication app)
     {
-        // Assuntos de cada área, para montar os filtros (Topics?matter=Matemática)
-        app.MapGet("Topics", async (DBContext context, Matters? matter) =>
+        // Assuntos de cada área, para montar os filtros (Topics?matter=Matemática).
+        // "mat" também funciona, igual à rota Lessons.
+        app.MapGet("Topics", async (DBContext context, Matters? matter, Matters? mat) =>
         {
+            var filter = matter ?? mat;
             var query = context.Branches.AsQueryable();
-            if (matter != null) query = query.Where(b => b.Matter == matter);
+            if (filter != null) query = query.Where(b => b.Matter == filter);
 
             var branches = await query
                 .OrderBy(b => b.Id)

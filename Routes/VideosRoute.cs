@@ -8,6 +8,15 @@ namespace MyCourse.Routes;
 
 public static class VideosRoute
 {
+    // Título, link e tópico: devolve a mensagem de erro, ou null se estiver tudo certo
+    private static async Task<string?> ValidateAsync(DBContext context, VideosRequest req)
+    {
+        if (string.IsNullOrWhiteSpace(req.Title)) return "Title cannot be empty.";
+        if (string.IsNullOrWhiteSpace(req.Url)) return "Url cannot be empty.";
+        if (!await context.Topics.AnyAsync(t => t.Id == req.TopicId)) return "Topic not found.";
+        return null;
+    }
+
     public static void VideosRoutes(this WebApplication app)
     {
         // Uma aula: só quem tem plano que libera a matéria dela
@@ -18,7 +27,7 @@ public static class VideosRoute
 
             var video = await context.Videos
                 .Where(v => v.Id == id)
-                .Select(v => new { v.Id, v.Title, v.Description, v.Order, v.Duration, v.Url, v.TopicId, Matter = v.Topic.Branch.Matter })
+                .Select(v => new { v.Id, v.Title, v.Description, v.Order, v.Duration, v.Url, v.TopicId, TopicName = v.Topic.Name, BranchId = v.Topic.BranchId, BranchName = v.Topic.Branch.Name, Matter = v.Topic.Branch.Matter })
                 .FirstOrDefaultAsync();
             if (video == null)
                 return Results.NotFound();
@@ -30,7 +39,7 @@ public static class VideosRoute
         }).RequireAuthorization();
 
         // Catálogo da matéria: todo aluno vê os títulos, mas o link do vídeo só vem para quem tem plano
-        app.MapGet("Lessons", async (DBContext context, Matters? mat, UserManager<Users> userManager, ClaimsPrincipal user) =>
+        app.MapGet("Lessons", async (DBContext context, Matters? mat, int? branchId, int? topicId, UserManager<Users> userManager, ClaimsPrincipal user) =>
         {
             var userId = userManager.GetCurrentUserId(user);
             if (userId == null) return Results.Unauthorized();
@@ -41,8 +50,12 @@ public static class VideosRoute
             }
 
             var hasAccess = await context.HasAccessAsync(user, userId.Value, mat.Value);
-            var videos = await context.Videos
-                .Where(v => v.Topic.Branch.Matter == mat)
+            // branchId (área) e topicId (tópico) são filtros opcionais
+            var query = context.Videos.Where(v => v.Topic.Branch.Matter == mat);
+            if (branchId != null) query = query.Where(v => v.Topic.BranchId == branchId);
+            if (topicId != null) query = query.Where(v => v.TopicId == topicId);
+
+            var videos = await query
                 .OrderBy(v => v.Order)
                 .Select(v => new
                 {
@@ -52,6 +65,9 @@ public static class VideosRoute
                     v.Order,
                     v.Duration,
                     v.TopicId,
+                    TopicName = v.Topic.Name,
+                    BranchId = v.Topic.BranchId,
+                    BranchName = v.Topic.Branch.Name,
                     Url = hasAccess ? v.Url : null,
                     Locked = !hasAccess
                 })
@@ -61,7 +77,17 @@ public static class VideosRoute
 
         app.MapGet("Controlpanel/Lessons", async (DBContext context) =>
         {
-            var videos = await context.Videos.ToListAsync();
+            var videos = await context.Videos
+                .OrderBy(v => v.Order)
+                .Select(v => new
+                {
+                    v.Id, v.Title, v.Description, v.Order, v.Duration, v.Url, v.TopicId,
+                    TopicName = v.Topic.Name,
+                    BranchId = v.Topic.BranchId,
+                    BranchName = v.Topic.Branch.Name,
+                    Matter = v.Topic.Branch.Matter
+                })
+                .ToListAsync();
             return Results.Ok(videos);
         }).RequireAuthorization(o => o.RequireRole(Roles.Admin, Roles.Staff));
 
@@ -69,6 +95,9 @@ public static class VideosRoute
         {
             var userId = userManager.GetCurrentUserId(user);
             if (userId == null) return Results.Unauthorized();
+
+            var invalid = await ValidateAsync(context, req);
+            if (invalid != null) return Results.BadRequest(invalid);
 
             var maxOrder = await context.Videos
                 .MaxAsync(p => (int?)p.Order) ?? 0;
@@ -85,7 +114,7 @@ public static class VideosRoute
             foreach (var other in toShift)
                 other.Order++;
 
-            var video = new Videos(req.Title, req.Description ?? string.Empty, order, req.Url, req.TopicId);
+            var video = new Videos(req.Title.Trim(), req.Description ?? string.Empty, order, req.Url.Trim(), req.TopicId);
 
             context.Videos.Add(video);
             await context.SaveChangesAsync();
@@ -98,9 +127,12 @@ public static class VideosRoute
             if (video == null)
                 return Results.NotFound();
 
-            video.Title = req.Title;
+            var invalid = await ValidateAsync(context, req);
+            if (invalid != null) return Results.BadRequest(invalid);
+
+            video.Title = req.Title.Trim();
             video.Description = req.Description ?? string.Empty;
-            video.Url = req.Url;
+            video.Url = req.Url.Trim();
             video.TopicId = req.TopicId;
 
             await context.SaveChangesAsync();

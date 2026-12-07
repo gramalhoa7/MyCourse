@@ -24,7 +24,8 @@ public static class CommentsRoute
                     c.ImageUrl,
 
                     c.UserId,
-                    UserName = c.User.Name
+                    UserName = c.User.Name,
+                    UserPhotoUrl = c.User.ProfilePhoto
                 })
             .ToListAsync();
 
@@ -42,7 +43,8 @@ public static class CommentsRoute
                         c.ImageUrl,
 
                         c.UserId,
-                        UserName = c.User.Name
+                        UserName = c.User.Name,
+                        UserPhotoUrl = c.User.ProfilePhoto
                     })
                 .ToListAsync();
 

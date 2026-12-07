@@ -42,6 +42,17 @@ public static class PlansRoute
         return (matters, null);
     }
 
+    // Nome, preço e prazo: devolve a mensagem de erro, ou null se estiver tudo certo
+    private static async Task<string?> ValidateAsync(DBContext context, PlansRequest req)
+    {
+        if (string.IsNullOrWhiteSpace(req.Name)) return "Name cannot be empty.";
+        if (req.Name.Trim().Length > 100) return "Name must have at most 100 characters.";
+        if (req.Price < 0) return "Price cannot be negative.";
+        if (!await context.PlanTimeSpans.AnyAsync(t => t.Id == req.PlanTimeSpanId))
+            return "Plan time span not found.";
+        return null;
+    }
+
     public static void PlansRoutes(this WebApplication app)
     {
         app.MapGet("Plans", async (DBContext context) =>
@@ -66,6 +77,9 @@ public static class PlansRoute
             var userId = userManager.GetCurrentUserId(user);
             if (userId == null) return Results.Unauthorized();
 
+            var invalid = await ValidateAsync(context, req);
+            if (invalid != null) return Results.BadRequest(invalid);
+
             var (matters, error) = ParseMatters(req);
             if (matters == null) return Results.BadRequest(error);
 
@@ -83,9 +97,7 @@ public static class PlansRoute
             foreach (var other in toShift)
                 other.Order++;
 
-            if (req.Price < 0) return Results.BadRequest();
-
-            var plan = new Plans(req.Name, req.Description, req.Price, req.PlanTimeSpanId, req.Highlight, order);
+            var plan = new Plans(req.Name.Trim(), req.Description?.Trim() ?? string.Empty, req.Price, req.PlanTimeSpanId, req.Highlight, order);
 
             foreach (var matter in matters)
                 plan.PlanMatters.Add(new PlanMatters { Matter = matter });
@@ -103,6 +115,9 @@ public static class PlansRoute
         {
             var userId = userManager.GetCurrentUserId(user);
             if (userId == null) return Results.Unauthorized();
+
+            var invalid = await ValidateAsync(context, req);
+            if (invalid != null) return Results.BadRequest(invalid);
 
             var (matters, error) = ParseMatters(req);
             if (matters == null) return Results.BadRequest(error);
@@ -147,8 +162,8 @@ public static class PlansRoute
             if (req.Highlight == true)
                 await ClearOtherHighlightsAsync(context, id);
 
-            plan.Name = req.Name;
-            plan.Description = req.Description;
+            plan.Name = req.Name.Trim();
+            plan.Description = req.Description?.Trim() ?? string.Empty;
             plan.Price = req.Price;
             plan.PlanTimeSpanId = req.PlanTimeSpanId;
             plan.Highlight = req.Highlight;

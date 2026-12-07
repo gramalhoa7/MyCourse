@@ -23,7 +23,7 @@ public static class SubjectsRoute
             await context.SaveChangesAsync();
 
             return Results.Created($"Subjects/{subject.Id}", subject);
-        }).RequireAuthorization(Roles.Admin, Roles.Staff, Roles.Support);
+        }).RequireAuthorization(o => o.RequireRole(Roles.Admin, Roles.Staff, Roles.Support));
 
         app.MapGet("Subjects", async (DBContext context) =>
         {

@@ -8,6 +8,16 @@ namespace MyCourse.Routes;
 
 public static class SupportAnswersRoute
 {
+    // Nunca devolvemos a entidade: ela aponta de volta para o chamado e o JSON entraria em ciclo
+    private static object ToResponse(SupportAnswers a) => new
+    {
+        a.Id,
+        a.SupportId,
+        a.UserId,
+        a.Text,
+        a.CreatedAt
+    };
+
     public static void SupportAnswersRoutes(this WebApplication app)
     {
         // Listar respostas de um chamado
@@ -38,7 +48,7 @@ public static class SupportAnswersRoute
                 .OrderBy(a => a.CreatedAt)
                 .ToListAsync();
 
-            return Results.Ok(answers);
+            return Results.Ok(answers.Select(ToResponse));
         });
 
         // Responder chamado (somente equipe de suporte)
@@ -81,7 +91,7 @@ public static class SupportAnswersRoute
 
             return Results.Created(
                 $"Supports/{id}/Answers/{answer.Id}",
-                answer
+                ToResponse(answer)
             );
         }).RequireAuthorization(o => o.RequireRole(Roles.Admin, Roles.Staff, Roles.Support));
 
@@ -122,7 +132,7 @@ public static class SupportAnswersRoute
 
             await context.SaveChangesAsync();
 
-            return Results.Ok(answer);
+            return Results.Ok(ToResponse(answer));
         }).RequireAuthorization(o => o.RequireRole(Roles.Admin, Roles.Staff, Roles.Support));
 
         // Excluir resposta

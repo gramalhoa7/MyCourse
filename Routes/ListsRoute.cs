@@ -410,12 +410,13 @@ public static class ListsRoute
             if (available < req.Count)
                 return Results.BadRequest(new { error = "Not enough questions match these filters.", available });
 
-            // Sorteio feito no banco (NEWID)
-            var questionIds = await query
-                .OrderBy(q => Guid.NewGuid())
+            // Sorteio feito aqui no C#: só os Ids vêm do banco, e o embaralhamento funciona em
+            // qualquer banco (OrderBy(Guid.NewGuid()) só vira SQL no SQL Server).
+            var candidateIds = await query.Select(q => q.Id).ToListAsync();
+            var questionIds = candidateIds
+                .OrderBy(_ => Random.Shared.Next())
                 .Take(req.Count)
-                .Select(q => q.Id)
-                .ToListAsync();
+                .ToList();
 
             var title = string.IsNullOrWhiteSpace(req.Title)
                 ? $"Lista personalizada de {req.Matter}"

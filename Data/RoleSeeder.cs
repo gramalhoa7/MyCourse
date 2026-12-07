@@ -27,6 +27,22 @@ public static class RoleSeeder
             if (string.IsNullOrWhiteSpace(adminEmail)) return;
 
             var admin = await userManager.FindByEmailAsync(adminEmail);
+
+            // Só em desenvolvimento: se existir "Seed:AdminPassword", cria a conta admin sozinha.
+            // Assim dá para testar sem cadastrar e reiniciar a API na mão.
+            var adminPassword = config["Seed:AdminPassword"];
+            if (admin == null && !string.IsNullOrWhiteSpace(adminPassword))
+            {
+                admin = new Users { UserName = adminEmail, Email = adminEmail, Name = "Admin", EmailConfirmed = true };
+                var created = await userManager.CreateAsync(admin, adminPassword);
+                if (!created.Succeeded)
+                {
+                    logger.LogWarning("Não foi possível criar o admin: {Errors}",
+                        string.Join("; ", created.Errors.Select(e => e.Description)));
+                    return;
+                }
+            }
+
             if (admin == null)
             {
                 logger.LogWarning("Seed:AdminEmail {Email} não está cadastrado ainda.", adminEmail);

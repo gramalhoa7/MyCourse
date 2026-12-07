@@ -1,0 +1,117 @@
+@host = http://localhost:5028
+
+# Roda de cima para baixo. Em cada "###" clique em "Send Request" (VS Code com REST Client, Visual Studio ou Rider).
+# O token e os ids são capturados sozinhos das respostas anteriores.
+
+### 1. Login do admin (criado automaticamente em Development)
+# @name loginAdmin
+POST {{host}}/login
+Content-Type: application/json
+
+{ "email": "admin@exemplo.com", "password": "Admin@12345" }
+
+### 1b. Meus papéis (esperado: "Admin" em InDatabase E em InToken)
+GET {{host}}/Profile/Roles
+Authorization: Bearer {{loginAdmin.response.body.$.accessToken}}
+
+### 2. Áreas e tópicos (esperado: 200, rota pública que já existia em QuestionsRoute)
+GET {{host}}/Topics?matter=Matemática
+
+### 3. Plano sem nome (esperado: 400 "Name cannot be empty.")
+POST {{host}}/Plans
+Authorization: Bearer {{loginAdmin.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "name": "  ", "description": "x", "price": 10, "planTimeSpanId": 3, "matters": ["Matemática"] }
+
+### 4. Plano com prazo inexistente (esperado: 400 "Plan time span not found.")
+POST {{host}}/Plans
+Authorization: Bearer {{loginAdmin.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "name": "Teste", "description": "x", "price": 10, "planTimeSpanId": 999, "matters": ["Matemática"] }
+
+### 5. Plano válido (esperado: 200)
+# @name createPlan
+POST {{host}}/Plans
+Authorization: Bearer {{loginAdmin.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "name": "Mensal Matemática", "description": "Teste", "price": 49.9, "planTimeSpanId": 3, "matters": ["Matemática"] }
+
+### 6. Aula com tópico inexistente (esperado: 400 "Topic not found.")
+POST {{host}}/Controlpanel/Lessons
+Authorization: Bearer {{loginAdmin.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "title": "Aula", "url": "https://exemplo.com/v1", "topicId": 9999 }
+
+### 7. Aula válida no tópico 1 (esperado: 200)
+POST {{host}}/Controlpanel/Lessons
+Authorization: Bearer {{loginAdmin.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "title": "Frações - parte 1", "description": "Teste", "url": "https://exemplo.com/v1", "topicId": 1 }
+
+### 8. Cadastro do aluno (se já existir, dá 400 e tudo bem)
+POST {{host}}/register
+Content-Type: application/json
+
+{ "email": "aluno@exemplo.com", "password": "Senha@123" }
+
+### 9. Login do aluno
+# @name loginStudent
+POST {{host}}/login
+Content-Type: application/json
+
+{ "email": "aluno@exemplo.com", "password": "Senha@123" }
+
+### 10. Aluno sem plano: aulas vêm com "locked": true e url nula (esperado: 200)
+GET {{host}}/Lessons?mat=Matemática
+Authorization: Bearer {{loginStudent.response.body.$.accessToken}}
+
+### 11. Aluno tenta criar aula (esperado: 403)
+POST {{host}}/Controlpanel/Lessons
+Authorization: Bearer {{loginStudent.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "title": "Hack", "url": "x", "topicId": 1 }
+
+### 12. Aluno compra o plano (esperado: 200, contrato pendente)
+# @name buy
+POST {{host}}/Contracts
+Authorization: Bearer {{loginStudent.response.body.$.accessToken}}
+Content-Type: application/json
+
+{ "planId": {{createPlan.response.body.$.id}} }
+
+### 13. Admin confirma o pagamento (esperado: 200)
+POST {{host}}/Contracts/{{buy.response.body.$.id}}/Confirm
+Authorization: Bearer {{loginAdmin.response.body.$.accessToken}}
+
+### 14. Aluno de novo: agora "locked": false e com url (esperado: 200)
+GET {{host}}/Lessons?mat=Matemática&branchId=1
+Authorization: Bearer {{loginStudent.response.body.$.accessToken}}
+
+### 15. Descobre o id do aluno
+# @name me
+GET {{host}}/Profile
+Authorization: Bearer {{loginStudent.response.body.$.accessToken}}
+
+### 16. Admin desativa o aluno (esperado: 204)
+DELETE {{host}}/Profile/{{me.response.body.$.id}}
+Authorization: Bearer {{loginAdmin.response.body.$.accessToken}}
+
+### 17. Token antigo do aluno (esperado: 401 "This account is inactive.")
+GET {{host}}/Profile
+Authorization: Bearer {{loginStudent.response.body.$.accessToken}}
+
+### 18. Login do aluno desativado (esperado: 401)
+POST {{host}}/login
+Content-Type: application/json
+
+{ "email": "aluno@exemplo.com", "password": "Senha@123" }
+
+### 19. Admin reativa (esperado: 204). Depois disso o passo 9 funciona de novo.
+POST {{host}}/Profile/{{me.response.body.$.id}}/Reactivate
+Authorization: Bearer {{loginAdmin.response.body.$.accessToken}}

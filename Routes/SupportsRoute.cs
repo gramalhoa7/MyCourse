@@ -159,6 +159,7 @@ public static class SupportsRoute
                 return Results.NotFound();
 
             support.Status = "Deleted";
+            await context.SaveChangesAsync();
 
             return Results.Ok();
         });
