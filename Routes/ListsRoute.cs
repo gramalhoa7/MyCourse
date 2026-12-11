@@ -111,7 +111,7 @@ public static class ListsRoute
     public static void ListsRoutes(this WebApplication app)
     {
         // Listas oficiais que o aluno pode ver (filtros: ?matter=Matemática&preList=true)
-        app.MapGet("Lists", async (DBContext context, UserManager<Users> userManager, ClaimsPrincipal user, Matters? matter, bool? preList) =>
+        app.MapGet("Lists", async (DBContext context, UserManager<Users> userManager, ClaimsPrincipal user, Matters? matter, bool? preList, int? page, int? pageSize) =>
         {
             var userId = userManager.GetCurrentUserId(user);
             if (userId == null) return Results.Unauthorized();
@@ -138,7 +138,7 @@ public static class ListsRoute
             }
 
             var lists = await query
-                .OrderBy(l => l.CreatedAt)
+                .OrderBy(l => l.CreatedAt).ThenBy(l => l.Id)
                 .Select(l => new
                 {
                     l.Id,
@@ -149,10 +149,10 @@ public static class ListsRoute
                     Questions = l.Questions.Count(),
                     Objectives = l.Objectives.Select(o => o.Objective)
                 })
-                .ToListAsync();
+                .ToPagedAsync(page, pageSize);
 
             return Results.Ok(lists);
-        });
+        }).RequireRateLimiting("Per-User");
 
         // Listas personalizadas do aluno
         app.MapGet("Lists/Mine", async (DBContext context, UserManager<Users> userManager, ClaimsPrincipal user) =>
@@ -167,7 +167,7 @@ public static class ListsRoute
                 .ToListAsync();
 
             return Results.Ok(lists);
-        });
+        }).RequireRateLimiting("Per-User");
 
         // Uma lista com as questões e alternativas
         app.MapGet("Lists/{id:int}", async (DBContext context, int id, UserManager<Users> userManager, ClaimsPrincipal user) =>
@@ -187,7 +187,7 @@ public static class ListsRoute
 
             var items = await LoadItemsAsync(context, id);
             return Results.Ok(ToDetail(list, items, isStaff));
-        });
+        }).RequireRateLimiting("Per-User");
 
         // Área de resoluções da lista: é para onde o gabarito do PDF leva.
         // Traz todas as questões com a resolução (texto, imagem e vídeo) e o que o aluno já respondeu.
@@ -250,7 +250,7 @@ public static class ListsRoute
                 Answered = questions.Count(q => q.Attempts > 0),
                 Questions = questions
             });
-        });
+        }).RequireRateLimiting("Per-User");
 
         // PDF da lista (gerado na hora, sempre com o conteúdo atual)
         app.MapGet("Lists/{id:int}/Pdf", async (DBContext context, int id, UserManager<Users> userManager, ClaimsPrincipal user, IHttpClientFactory httpFactory, IConfiguration config) =>
@@ -285,7 +285,7 @@ public static class ListsRoute
             }
 
             return Results.File(pdf, "application/pdf", $"lista-{list.Id}.pdf");
-        });
+        }).RequireRateLimiting("Per-User");
 
         // Criar lista oficial (administradores e funcionários)
         app.MapPost("Lists", async (DBContext context, ListsRequest req, UserManager<Users> userManager, ClaimsPrincipal user) =>
@@ -311,7 +311,7 @@ public static class ListsRoute
             await context.SaveChangesAsync();
 
             return Results.Ok(new { list.Id, list.Title, list.Matter, list.PreList, Questions = list.Questions.Count });
-        }).RequireAuthorization();
+        }).RequireAuthorization().RequireRateLimiting("Per-User");
 
         // Editar lista oficial: troca título, objetivos e a lista de questões (com a nova ordem)
         app.MapPut("Lists/{id:int}", async (DBContext context, int id, ListsRequest req, UserManager<Users> userManager, ClaimsPrincipal user) =>
@@ -343,7 +343,7 @@ public static class ListsRoute
             await transaction.CommitAsync();
 
             return Results.Ok(new { list.Id, list.Title, list.Matter, list.PreList, Questions = req.QuestionIds.Count });
-        }).RequireAuthorization();
+        }).RequireAuthorization().RequireRateLimiting("Per-User");
 
         // Apagar: a equipe apaga listas oficiais, o aluno apaga as próprias
         app.MapDelete("Lists/{id:int}", async (DBContext context, int id, UserManager<Users> userManager, ClaimsPrincipal user) =>
@@ -366,7 +366,7 @@ public static class ListsRoute
             context.Lists.Remove(list);   // as questões da lista saem junto (cascata); as questões em si continuam
             await context.SaveChangesAsync();
             return Results.Ok();
-        }).RequireAuthorization();
+        }).RequireAuthorization().RequireRateLimiting("Per-User");
 
         // Lista personalizada do aluno: uma matéria, número de questões, dificuldades e assuntos
         app.MapPost("Lists/Custom", async (DBContext context, CustomListsRequest req, UserManager<Users> userManager, ClaimsPrincipal user) =>
@@ -437,6 +437,6 @@ public static class ListsRoute
             await context.SaveChangesAsync();
 
             return Results.Ok(new { list.Id, list.Title, list.Matter, Questions = questionIds.Count });
-        }).RequireAuthorization();
+        }).RequireAuthorization().RequireRateLimiting("Per-User");
     }
 }

@@ -70,7 +70,7 @@ public static class QuestionAnswersRoute
                 CorrectLetter = alternatives.First(a => a.IsCorrect).Letter,
                 Attempt = attempt
             });
-        }).RequireAuthorization();
+        }).RequireAuthorization().RequireRateLimiting("Per-User");
 
         // Minhas tentativas em uma questão (da mais recente para a mais antiga)
         app.MapGet("Questions/{id:int}/Answers", async (DBContext context, int id,
@@ -90,7 +90,7 @@ public static class QuestionAnswersRoute
                 .ToListAsync();
 
             return Results.Ok(answers);
-        }).RequireAuthorization();
+        }).RequireAuthorization().RequireRateLimiting("Per-User");
 
         // Meu histórico geral, com filtro por matéria e páginas. Alimenta as estatísticas.
         app.MapGet("Questions/Answers/Mine", async (DBContext context, UserManager<Users> userManager, ClaimsPrincipal user,
@@ -129,6 +129,6 @@ public static class QuestionAnswersRoute
                 .ToListAsync();
 
             return Results.Ok(new { total, correct, page = current, pageSize = size, items });
-        }).RequireAuthorization();
+        }).RequireAuthorization().RequireRateLimiting("Per-User");
     }
 }

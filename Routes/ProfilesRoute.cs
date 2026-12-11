@@ -145,7 +145,7 @@ public static class ProfilesRoute
             if (me == null) return Results.NotFound();
 
             return Results.Ok(ToResponse(me));
-        }).RequireAuthorization();
+        }).RequireAuthorization().RequireRateLimiting("Per-User");
 
         // Diagnóstico: papéis no banco x papéis dentro do token. Se forem diferentes, faça login de novo.
         app.MapGet("Profile/Roles", async (UserManager<Users> userManager, ClaimsPrincipal user) =>
@@ -161,7 +161,7 @@ public static class ProfilesRoute
                 InDatabase = await userManager.GetRolesAsync(me),
                 InToken = user.FindAll(ClaimTypes.Role).Select(c => c.Value).ToList()
             });
-        }).RequireAuthorization();
+        }).RequireAuthorization().RequireRateLimiting("Per-User");
 
         // Perfil de outra pessoa: público (nome e foto) para alunos; completo para a equipe e para o dono
         app.MapGet("Profile/{id:guid}", async (Guid id, UserManager<Users> userManager, ClaimsPrincipal user) =>
@@ -177,7 +177,7 @@ public static class ProfilesRoute
 
             if (target.Status == "Inactive") return Results.NotFound();
             return Results.Ok(ToPublic(target));
-        }).RequireAuthorization();
+        }).RequireAuthorization().RequireRateLimiting("Per-User");
 
         // Equipe: lista de pessoas, com busca por nome ou e-mail e páginas
         app.MapGet("Profiles", async (DBContext context, string? search, int? page, int? pageSize) =>
@@ -202,7 +202,7 @@ public static class ProfilesRoute
                 .ToListAsync();
 
             return Results.Ok(new { total, page = current, pageSize = size, items });
-        }).RequireAuthorization(o => o.RequireRole(Roles.Admin, Roles.Staff, Roles.Support));
+        }).RequireAuthorization(o => o.RequireRole(Roles.Admin, Roles.Staff, Roles.Support)).RequireRateLimiting("Per-User");
 
         // Substitui os dados do meu perfil (nome, nascimento, cidade e estado são obrigatórios)
         app.MapPut("Profile", async (UsersRequest req, UserManager<Users> userManager, ClaimsPrincipal user) =>
@@ -219,7 +219,7 @@ public static class ProfilesRoute
             Apply(me, req, replace: true);
             await userManager.UpdateAsync(me);
             return Results.Ok(ToResponse(me));
-        }).RequireAuthorization();
+        }).RequireAuthorization().RequireRateLimiting("Per-User");
 
         // Muda só os campos enviados (para limpar um campo opcional, use o PUT)
         app.MapPatch("Profile", async (UsersRequest req, UserManager<Users> userManager, ClaimsPrincipal user) =>
@@ -236,7 +236,7 @@ public static class ProfilesRoute
             Apply(me, req, replace: false);
             await userManager.UpdateAsync(me);
             return Results.Ok(ToResponse(me));
-        }).RequireAuthorization();
+        }).RequireAuthorization().RequireRateLimiting("Per-User");
 
         // ---------- Foto de perfil ----------
         // Envio em multipart/form-data, campo "file". Troca a foto anterior.
@@ -277,7 +277,7 @@ public static class ProfilesRoute
             storage.Delete(oldUrl);
 
             return Results.Ok(new { ProfilePhoto = url });
-        }).RequireAuthorization().DisableAntiforgery();
+        }).RequireAuthorization().DisableAntiforgery().RequireRateLimiting("Per-User");
 
         // Remove a minha foto
         app.MapDelete("Profile/Photo", async (IPhotoStorage storage, UserManager<Users> userManager, ClaimsPrincipal user) =>
@@ -294,7 +294,7 @@ public static class ProfilesRoute
             storage.Delete(oldUrl);
 
             return Results.NoContent();
-        }).RequireAuthorization();
+        }).RequireAuthorization().RequireRateLimiting("Per-User");
 
         // ---------- Conta ----------
         // Desativar a minha própria conta (a equipe pode reativar)
@@ -308,7 +308,7 @@ public static class ProfilesRoute
 
             await SetActiveAsync(userManager, me, active: false);
             return Results.NoContent();
-        }).RequireAuthorization();
+        }).RequireAuthorization().RequireRateLimiting("Per-User");
 
         // Equipe: desativa a conta de outra pessoa (só um Admin mexe em conta de Admin)
         app.MapDelete("Profile/{id:guid}", async (Guid id, UserManager<Users> userManager, ClaimsPrincipal user) =>
@@ -321,7 +321,76 @@ public static class ProfilesRoute
 
             await SetActiveAsync(userManager, target, active: false);
             return Results.NoContent();
-        }).RequireAuthorization(o => o.RequireRole(Roles.Admin, Roles.Staff));
+        }).RequireAuthorization(o => o.RequireRole(Roles.Admin, Roles.Staff)).RequireRateLimiting("Per-User");
+
+        // ---------- Papéis (só Admin) ----------
+        // Papéis que o Admin pode dar ou tirar. "Student" é o papel padrão do aluno e não é gerenciado aqui.
+        // Devolve o nome certo (Admin, Staff ou Support), aceitando maiúsculas/minúsculas, ou null se não existir.
+        static string? ManageableRole(string role) =>
+            new[] { Roles.Admin, Roles.Staff, Roles.Support }
+                .FirstOrDefault(r => string.Equals(r, role, StringComparison.OrdinalIgnoreCase));
+
+        // Ver os papéis de uma conta
+        app.MapGet("Profile/{id:guid}/Roles", async (Guid id, UserManager<Users> userManager) =>
+        {
+            var target = await userManager.FindByIdAsync(id.ToString());
+            if (target == null) return Results.NotFound();
+
+            return Results.Ok(new { userId = id, roles = await userManager.GetRolesAsync(target) });
+        }).RequireAuthorization(o => o.RequireRole(Roles.Admin)).RequireRateLimiting("Per-User");
+
+        // Dar um papel a uma conta (se ela já tem, nada muda)
+        app.MapPut("Profile/{id:guid}/Roles/{role}", async (Guid id, string role, UserManager<Users> userManager) =>
+        {
+            var name = ManageableRole(role);
+            if (name == null)
+                return Results.BadRequest($"Role must be one of: {Roles.Admin}, {Roles.Staff}, {Roles.Support}.");
+
+            var target = await userManager.FindByIdAsync(id.ToString());
+            if (target == null) return Results.NotFound();
+
+            if (!await userManager.IsInRoleAsync(target, name))
+            {
+                var result = await userManager.AddToRoleAsync(target, name);
+                if (!result.Succeeded)
+                    return Results.BadRequest(string.Join("; ", result.Errors.Select(e => e.Description)));
+
+                // Os papéis ficam dentro do token: trocar o stamp derruba o refresh token e a pessoa entra de novo já com o papel certo
+                await userManager.UpdateSecurityStampAsync(target);
+            }
+
+            return Results.Ok(new { userId = id, roles = await userManager.GetRolesAsync(target) });
+        }).RequireAuthorization(o => o.RequireRole(Roles.Admin)).RequireRateLimiting("Per-User");
+
+        // Tirar um papel de uma conta (se ela não tem, nada muda). Nunca deixa o sistema sem nenhum Admin ativo.
+        app.MapDelete("Profile/{id:guid}/Roles/{role}", async (Guid id, string role, UserManager<Users> userManager) =>
+        {
+            var name = ManageableRole(role);
+            if (name == null)
+                return Results.BadRequest($"Role must be one of: {Roles.Admin}, {Roles.Staff}, {Roles.Support}.");
+
+            var target = await userManager.FindByIdAsync(id.ToString());
+            if (target == null) return Results.NotFound();
+
+            if (await userManager.IsInRoleAsync(target, name))
+            {
+                if (name == Roles.Admin)
+                {
+                    var activeAdmins = (await userManager.GetUsersInRoleAsync(Roles.Admin))
+                        .Count(u => u.Status == "Active");
+                    if (activeAdmins <= 1)
+                        return Results.Conflict("There must be at least one active Admin.");
+                }
+
+                var result = await userManager.RemoveFromRoleAsync(target, name);
+                if (!result.Succeeded)
+                    return Results.BadRequest(string.Join("; ", result.Errors.Select(e => e.Description)));
+
+                await userManager.UpdateSecurityStampAsync(target);
+            }
+
+            return Results.Ok(new { userId = id, roles = await userManager.GetRolesAsync(target) });
+        }).RequireAuthorization(o => o.RequireRole(Roles.Admin)).RequireRateLimiting("Per-User");
 
         // Equipe: reativa uma conta
         app.MapPost("Profile/{id:guid}/Reactivate", async (Guid id, UserManager<Users> userManager) =>
@@ -331,6 +400,6 @@ public static class ProfilesRoute
 
             await SetActiveAsync(userManager, target, active: true);
             return Results.NoContent();
-        }).RequireAuthorization(o => o.RequireRole(Roles.Admin, Roles.Staff));
+        }).RequireAuthorization(o => o.RequireRole(Roles.Admin, Roles.Staff)).RequireRateLimiting("Per-User");
     }
 }

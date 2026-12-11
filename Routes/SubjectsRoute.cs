@@ -23,7 +23,7 @@ public static class SubjectsRoute
             await context.SaveChangesAsync();
 
             return Results.Created($"Subjects/{subject.Id}", subject);
-        }).RequireAuthorization(o => o.RequireRole(Roles.Admin, Roles.Staff, Roles.Support));
+        }).RequireAuthorization(o => o.RequireRole(Roles.Admin, Roles.Staff, Roles.Support)).RequireRateLimiting("Per-User");
 
         app.MapGet("Subjects", async (DBContext context) =>
         {
@@ -31,7 +31,7 @@ public static class SubjectsRoute
             if (subs == null) return Results.NotFound();
 
             return Results.Ok(subs);
-        });
+        }).RequireRateLimiting("Per-User");
 
         app.MapDelete("Subjects/{Id:int}", async (DBContext context, UserManager<Users> userManager, ClaimsPrincipal user, int id) =>
         {
@@ -44,6 +44,6 @@ public static class SubjectsRoute
             context.Subjects.Remove(sub);
             await context.SaveChangesAsync();
             return Results.Ok();
-        }).RequireAuthorization(o => o.RequireRole(Roles.Admin, Roles.Staff, Roles.Support));
+        }).RequireAuthorization(o => o.RequireRole(Roles.Admin, Roles.Staff, Roles.Support)).RequireRateLimiting("Per-User");
     }
 }

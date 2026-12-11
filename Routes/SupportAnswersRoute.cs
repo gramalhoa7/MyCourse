@@ -49,7 +49,7 @@ public static class SupportAnswersRoute
                 .ToListAsync();
 
             return Results.Ok(answers.Select(ToResponse));
-        });
+        }).RequireRateLimiting("Per-User");
 
         // Responder chamado (somente equipe de suporte)
         app.MapPost("Supports/{id:guid}/Answers", async (
@@ -93,7 +93,7 @@ public static class SupportAnswersRoute
                 $"Supports/{id}/Answers/{answer.Id}",
                 ToResponse(answer)
             );
-        }).RequireAuthorization(o => o.RequireRole(Roles.Admin, Roles.Staff, Roles.Support));
+        }).RequireAuthorization(o => o.RequireRole(Roles.Admin, Roles.Staff, Roles.Support)).RequireRateLimiting("Per-User");
 
         // Editar resposta
         app.MapPut("Supports/{id:guid}/Answers/{answerId:guid}", async (
@@ -133,7 +133,7 @@ public static class SupportAnswersRoute
             await context.SaveChangesAsync();
 
             return Results.Ok(ToResponse(answer));
-        }).RequireAuthorization(o => o.RequireRole(Roles.Admin, Roles.Staff, Roles.Support));
+        }).RequireAuthorization(o => o.RequireRole(Roles.Admin, Roles.Staff, Roles.Support)).RequireRateLimiting("Per-User");
 
         // Excluir resposta
         app.MapDelete("Supports/{id:guid}/Answers/{answerId:guid}", async (
@@ -166,6 +166,6 @@ public static class SupportAnswersRoute
             await context.SaveChangesAsync();
 
             return Results.Ok();
-        }).RequireAuthorization(o => o.RequireRole(Roles.Admin, Roles.Staff, Roles.Support));
+        }).RequireAuthorization(o => o.RequireRole(Roles.Admin, Roles.Staff, Roles.Support)).RequireRateLimiting("Per-User");
     }
 }

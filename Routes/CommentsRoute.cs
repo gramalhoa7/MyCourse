@@ -1,3 +1,4 @@
+using MyCourse.Services;
 using Microsoft.EntityFrameworkCore;
 using MyCourse.Data;
 using MyCourse.Models;
@@ -10,12 +11,13 @@ public static class CommentsRoute
 {
     public static void CommentsRoutes(this WebApplication app)
     {
-        app.MapGet("Comments", async (DBContext context, UserManager<Users> userManager, ClaimsPrincipal user) =>
+        app.MapGet("Comments", async (DBContext context, UserManager<Users> userManager, ClaimsPrincipal user, int? page, int? pageSize) =>
         {
             var userId = userManager.GetCurrentUserId(user);
             if (userId == null) return Results.Unauthorized();
 
             var comments = await context.Comments.Where(c => c.UserId == userId)
+            .OrderByDescending(c => c.CreatedAt).ThenBy(c => c.Id)
             .Select(c => new
                 {
                     c.Id,
@@ -27,14 +29,16 @@ public static class CommentsRoute
                     UserName = c.User.Name,
                     UserPhotoUrl = c.User.ProfilePhoto
                 })
-            .ToListAsync();
+            .ToPagedAsync(page, pageSize);
 
             return Results.Ok(comments);
-        });
+        }).RequireRateLimiting("Per-User");
         
-        app.MapGet("Lessons/{id:guid}/Comments", async (DBContext context, Guid id) =>
+        app.MapGet("Lessons/{id:guid}/Comments", async (DBContext context, Guid id, int? page, int? pageSize) =>
         {
+            // Mais recentes primeiro
             var comments = await context.Comments.Where(c => c.VideoId == id)
+                .OrderByDescending(c => c.CreatedAt).ThenBy(c => c.Id)
                 .Select(c => new
                     {
                         c.Id,
@@ -46,10 +50,10 @@ public static class CommentsRoute
                         UserName = c.User.Name,
                         UserPhotoUrl = c.User.ProfilePhoto
                     })
-                .ToListAsync();
+                .ToPagedAsync(page, pageSize);
 
             return Results.Ok(comments);
-        });
+        }).RequireRateLimiting("Per-User");
 
         app.MapPost("Lessons/{id:guid}/Comments", async (DBContext context, Guid id, CommentsRequest req, UserManager<Users> userManager, ClaimsPrincipal user) =>
         {
@@ -73,7 +77,7 @@ public static class CommentsRoute
             context.Comments.Add(comment);
             await context.SaveChangesAsync();
             return Results.Ok(comment);
-        }).RequireAuthorization();
+        }).RequireAuthorization().RequireRateLimiting("Per-User");
 
         app.MapPut("Lessons/{videoId:guid}/Comments/{id:guid}", async (DBContext context, Guid videoId, Guid id, CommentsRequest req, UserManager<Users> userManager, ClaimsPrincipal user) =>
         {
@@ -101,7 +105,7 @@ public static class CommentsRoute
 
             await context.SaveChangesAsync();
             return Results.Ok(comment);
-        }).RequireAuthorization();
+        }).RequireAuthorization().RequireRateLimiting("Per-User");
 
         app.MapDelete("Lessons/{videoId:guid}/Comments/{id:guid}", async (DBContext context, Guid videoId, Guid id, UserManager<Users> userManager, ClaimsPrincipal user) =>
         {
@@ -116,6 +120,6 @@ public static class CommentsRoute
             context.Comments.Remove(comment);
             await context.SaveChangesAsync();
             return Results.Ok();
-        }).RequireAuthorization();
+        }).RequireAuthorization().RequireRateLimiting("Per-User");
     }
 }

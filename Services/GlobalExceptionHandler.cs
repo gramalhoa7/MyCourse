@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Microsoft.AspNetCore.Cors.Infrastructure;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -49,8 +50,23 @@ public class GlobalExceptionHandler : IExceptionHandler
         }
 
         http.Response.StatusCode = status;
+        await ReapplyCorsAsync(http);
         await http.Response.WriteAsJsonAsync(problem, options: null, contentType: "application/problem+json", cancellationToken);
         return true;
+    }
+
+    // Ao tratar um erro, o ASP.NET limpa a resposta, inclusive os cabeçalhos de CORS. Sem eles o navegador
+    // esconde o erro do front ("blocked by CORS policy") e ninguém vê que foi um 500. Por isso aplicamos de novo.
+    private static async Task ReapplyCorsAsync(HttpContext http)
+    {
+        var corsService = http.RequestServices?.GetService<ICorsService>();
+        var policyProvider = http.RequestServices?.GetService<ICorsPolicyProvider>();
+        if (corsService == null || policyProvider == null || !http.Request.Headers.ContainsKey("Origin")) return;
+
+        var policy = await policyProvider.GetPolicyAsync(http, policyName: null);   // null = a política padrão
+        if (policy == null) return;
+
+        corsService.ApplyResult(corsService.EvaluatePolicy(http, policy), http.Response);
     }
 
     private static (int Status, string Title, LogLevel Level) Classify(Exception exception) => exception switch

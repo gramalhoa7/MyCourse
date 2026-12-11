@@ -20,6 +20,9 @@ public static class HttpExtensions
             $"em {sent?.Method} {sent?.RequestUri?.PathAndQuery}\n{body}");
     }
 
+    // Só espera a resposta chegar, sem conferir o status (quando o que importa são os cabeçalhos)
+    public static async Task<HttpResponseMessage> ReadResponse(this Task<HttpResponseMessage> request) => await request;
+
     public static async Task<JsonElement> ExpectJson(this Task<HttpResponseMessage> request, HttpStatusCode expected = HttpStatusCode.OK)
         => await (await request.Expect(expected)).ReadJson();
 
@@ -31,6 +34,25 @@ public static class HttpExtensions
         var text = await response.Content.ReadAsStringAsync();
         using var document = JsonDocument.Parse(text);
         return document.RootElement.Clone();
+    }
+
+    // Para listas paginadas: percorre todas as páginas (100 por vez) e devolve os itens juntos,
+    // como se fosse uma lista só. Assim o teste acha o que criou mesmo com muitos dados no banco.
+    public static async Task<JsonElement> GetAllPagesAsync(this HttpClient client, string url)
+    {
+        var items = new List<JsonElement>();
+        var separator = url.Contains('?') ? '&' : '?';
+
+        for (var page = 1; ; page++)
+        {
+            var json = await client.GetAsync($"{url}{separator}page={page}&pageSize=100").ExpectJson();
+            var batch = json.GetProperty("items").Items();
+            items.AddRange(batch);
+
+            if (batch.Count == 0 || items.Count >= json.Int("total")) break;
+        }
+
+        return JsonSerializer.SerializeToElement(items);
     }
 
     public static Task<HttpResponseMessage> PatchJsonAsync(this HttpClient client, string url, object body)

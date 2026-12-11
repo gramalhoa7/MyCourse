@@ -1,3 +1,4 @@
+using MyCourse.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity;
 using System.Security.Claims;
@@ -14,21 +15,24 @@ public static class SupportsRoute
         app.MapGet("Supports", async (
             DBContext context,
             UserManager<Users> userManager,
-            ClaimsPrincipal user) =>
+            ClaimsPrincipal user,
+            int? page,
+            int? pageSize) =>
         {
             var userId = userManager.GetCurrentUserId(user);
 
             if (userId == null)
                 return Results.Unauthorized();
 
+            // Chamado apagado pelo aluno não aparece mais na lista dele (mais recentes primeiro)
             var supports = await context.Supports
-                .Where(s => s.UserId == userId)
+                .Where(s => s.UserId == userId && s.Status != "Deleted")
                 .Include(s => s.Subject)
-                .OrderByDescending(s => s.CreatedAt)
-                .ToListAsync();
+                .OrderByDescending(s => s.CreatedAt).ThenBy(s => s.Id)
+                .ToPagedAsync(page, pageSize);
 
             return Results.Ok(supports);
-        });
+        }).RequireRateLimiting("Per-User");
 
         // Consultar um chamado específico
         app.MapGet("Supports/{id:guid}", async (
@@ -52,9 +56,9 @@ public static class SupportsRoute
                 return Results.NotFound();
 
             return Results.Ok(support);
-        });
+        }).RequireRateLimiting("Per-User");
 
-        app.MapGet("Supports/All", async (DBContext context, UserManager<Users> userManager, ClaimsPrincipal user) =>
+        app.MapGet("Supports/All", async (DBContext context, UserManager<Users> userManager, ClaimsPrincipal user, int? page, int? pageSize) =>
         {
             var userId = userManager.GetCurrentUserId(user);
             if (userId == null) return Results.Unauthorized();
@@ -62,10 +66,12 @@ public static class SupportsRoute
             if (!user.IsSupportTeam())
                 return Results.Forbid();
 
-            var support = await context.Supports.ToListAsync();
+            var support = await context.Supports
+                .OrderByDescending(s => s.CreatedAt).ThenBy(s => s.Id)
+                .ToPagedAsync(page, pageSize);
 
             return Results.Ok(support);
-        });
+        }).RequireRateLimiting("Per-User");
 
         // Criar chamado
         app.MapPost("Supports", async (
@@ -100,7 +106,7 @@ public static class SupportsRoute
             await context.SaveChangesAsync();
 
             return Results.Created($"Supports/{support.Id}", support);
-        });
+        }).RequireRateLimiting("Per-User");
 
         // Editar chamado
         app.MapPut("Supports/{id:guid}", async (
@@ -137,7 +143,7 @@ public static class SupportsRoute
             await context.SaveChangesAsync();
 
             return Results.Ok(support);
-        });
+        }).RequireRateLimiting("Per-User");
 
         // Excluir chamado
         app.MapDelete("Supports/{id:guid}", async (
@@ -162,6 +168,6 @@ public static class SupportsRoute
             await context.SaveChangesAsync();
 
             return Results.Ok();
-        });
+        }).RequireRateLimiting("Per-User");
     }
 }

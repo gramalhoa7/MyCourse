@@ -19,6 +19,10 @@ public class ApiFactory : WebApplicationFactory<Program>
     public const string AdminPassword = "Admin@12345";
     public const string DefaultPassword = "Senha@123";
 
+    // Origens que o CORS aceita nos testes (ver CorsTests)
+    public const string AllowedOrigin = "http://localhost:5173";
+    public const string AllowedSuffix = ".lovable.app";
+
     private readonly SqliteConnection _connection;
     private readonly string _uploadsPath;
     private HttpClient? _admin;
@@ -32,6 +36,10 @@ public class ApiFactory : WebApplicationFactory<Program>
         Environment.SetEnvironmentVariable("Seed__AdminEmail", AdminEmail);
         Environment.SetEnvironmentVariable("Seed__AdminPassword", AdminPassword);
         Environment.SetEnvironmentVariable("Storage__UploadsPath", _uploadsPath);
+        // Os testes fazem centenas de chamadas seguidas com o mesmo usuário: sem isto tomariam 429 do rate limiting
+        Environment.SetEnvironmentVariable("RateLimiting__Enabled", "false");
+        Environment.SetEnvironmentVariable("Cors__AllowedOrigins__0", AllowedOrigin);
+        Environment.SetEnvironmentVariable("Cors__AllowedOriginSuffixes__0", AllowedSuffix);
 
         // O banco em memória some quando a conexão fecha, então ela fica aberta até o fim
         _connection = new SqliteConnection("DataSource=:memory:");

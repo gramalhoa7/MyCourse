@@ -290,13 +290,13 @@ public class ContractsTests
         var staff = await _api.NewStaffAsync();
         var contractId = (await BuyAsync(student, planId)).GuidOf("id");
 
-        var pending = await staff.Client.GetAsync("/Contracts?status=Pending").ExpectJson();
+        var pending = await staff.Client.GetAllPagesAsync("/Contracts?status=Pending");
 
         var item = pending.Items().First(x => x.GetProperty("contract").GuidOf("id") == contractId);
         Assert.Equal(student.Email, item.Str("userEmail"));
         Assert.All(pending.Items(), x => Assert.Equal("Pending", x.GetProperty("contract").Str("status")));
 
-        var active = await staff.Client.GetAsync("/Contracts?status=Active").ExpectJson();
+        var active = await staff.Client.GetAllPagesAsync("/Contracts?status=Active");
         Assert.DoesNotContain(active.Items(), x => x.GetProperty("contract").GuidOf("id") == contractId);
     }
 

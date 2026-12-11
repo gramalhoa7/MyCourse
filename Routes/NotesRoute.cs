@@ -1,3 +1,4 @@
+using MyCourse.Services;
 using Microsoft.EntityFrameworkCore;
 using MyCourse.Data;
 using MyCourse.Models;
@@ -29,7 +30,7 @@ public static class NotesRoute
     public static void NotesRoutes(this WebApplication app)
     {
         // Todas as notas do aluno (filtro opcional: Notes?color=Blue)
-        app.MapGet("Notes", async (DBContext context, UserManager<Users> userManager, ClaimsPrincipal user, ColorNotes? color) =>
+        app.MapGet("Notes", async (DBContext context, UserManager<Users> userManager, ClaimsPrincipal user, ColorNotes? color, int? page, int? pageSize) =>
         {
             var userId = userManager.GetCurrentUserId(user);
             if (userId == null) return Results.Unauthorized();
@@ -39,12 +40,12 @@ public static class NotesRoute
                 query = query.Where(n => n.Color == color);
 
             var notes = await query
-                .OrderByDescending(n => n.CreatedAt)
+                .OrderByDescending(n => n.CreatedAt).ThenBy(n => n.Id)
                 .Select(n => new { n.Id, n.Title, n.Description, n.Color, n.VideoId, VideoTitle = n.Video.Title, n.CreatedAt })
-                .ToListAsync();
+                .ToPagedAsync(page, pageSize);
 
             return Results.Ok(notes);
-        });
+        }).RequireRateLimiting("Per-User");
 
         // Resumo para as barrinhas coloridas: cores e quantidades por aula, numa chamada só
         app.MapGet("Notes/Summary", async (DBContext context, UserManager<Users> userManager, ClaimsPrincipal user) =>
@@ -67,7 +68,7 @@ public static class NotesRoute
                 });
 
             return Results.Ok(summary);
-        });
+        }).RequireRateLimiting("Per-User");
 
         // Uma nota
         app.MapGet("Notes/{id:guid}", async (DBContext context, Guid id, UserManager<Users> userManager, ClaimsPrincipal user) =>
@@ -82,7 +83,7 @@ public static class NotesRoute
 
             if (note == null) return Results.NotFound();
             return Results.Ok(note);
-        });
+        }).RequireRateLimiting("Per-User");
 
         // Notas do aluno em uma aula
         app.MapGet("Lessons/{id:guid}/Notes", async (DBContext context, Guid id, UserManager<Users> userManager, ClaimsPrincipal user) =>
@@ -97,7 +98,7 @@ public static class NotesRoute
                 .ToListAsync();
 
             return Results.Ok(notes);
-        });
+        }).RequireRateLimiting("Per-User");
 
         // Criar nota em uma aula
         app.MapPost("Lessons/{id:guid}/Notes", async (DBContext context, Guid id, NotesRequest req, UserManager<Users> userManager, ClaimsPrincipal user) =>
@@ -118,7 +119,7 @@ public static class NotesRoute
             await context.SaveChangesAsync();
 
             return Results.Ok(new { note.Id, note.Title, note.Description, note.Color, note.VideoId, note.CreatedAt });
-        }).RequireAuthorization();
+        }).RequireAuthorization().RequireRateLimiting("Per-User");
 
         // Editar nota (título, descrição e cor)
         app.MapPut("Lessons/{videoId:guid}/Notes/{id:guid}", async (DBContext context, Guid videoId, Guid id, NotesRequest req, UserManager<Users> userManager, ClaimsPrincipal user) =>
@@ -139,7 +140,7 @@ public static class NotesRoute
 
             await context.SaveChangesAsync();
             return Results.Ok(new { note.Id, note.Title, note.Description, note.Color, note.VideoId, note.CreatedAt });
-        }).RequireAuthorization();
+        }).RequireAuthorization().RequireRateLimiting("Per-User");
 
         // Apagar nota
         app.MapDelete("Lessons/{videoId:guid}/Notes/{id:guid}", async (DBContext context, Guid videoId, Guid id, UserManager<Users> userManager, ClaimsPrincipal user) =>
@@ -153,6 +154,6 @@ public static class NotesRoute
             context.Notes.Remove(note);
             await context.SaveChangesAsync();
             return Results.Ok();
-        }).RequireAuthorization();
+        }).RequireAuthorization().RequireRateLimiting("Per-User");
     }
 }

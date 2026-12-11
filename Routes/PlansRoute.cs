@@ -63,13 +63,13 @@ public static class PlansRoute
                 .OrderBy(o => o.Order)
                 .ToListAsync();
             return Results.Ok(plans.Select(ToResponse));
-        });
+        }).RequireRateLimiting("Per-User");
 
         app.MapGet("AllPlans", async (DBContext context) =>
         {
             var plans = await context.Plans.Include(p => p.PlanMatters).ToListAsync();
             return Results.Ok(plans.Select(ToResponse));
-        }).RequireAuthorization(o => o.RequireRole(Roles.Admin, Roles.Staff));
+        }).RequireAuthorization(o => o.RequireRole(Roles.Admin, Roles.Staff)).RequireRateLimiting("Per-User");
 
         // Criar plano. A ordem escolhida abre espaço: quem estava nela (ou depois) desce uma posição.
         app.MapPost("Plans", async (DBContext context, PlansRequest req, UserManager<Users> userManager, ClaimsPrincipal user) =>
@@ -108,7 +108,7 @@ public static class PlansRoute
             context.Plans.Add(plan);
             await context.SaveChangesAsync();   // tudo numa transação só
             return Results.Ok(ToResponse(plan));
-        }).RequireAuthorization(o => o.RequireRole(Roles.Admin, Roles.Staff));
+        }).RequireAuthorization(o => o.RequireRole(Roles.Admin, Roles.Staff)).RequireRateLimiting("Per-User");
 
         // Editar plano. Se vier uma ordem nova, só os planos entre a posição antiga e a nova se movem.
         app.MapPut("Plans/{id:int}", async (DBContext context, int id, PlansRequest req, UserManager<Users> userManager, ClaimsPrincipal user) =>
@@ -176,7 +176,7 @@ public static class PlansRoute
 
             await context.SaveChangesAsync();
             return Results.Ok(ToResponse(plan));
-        }).RequireAuthorization(o => o.RequireRole(Roles.Admin, Roles.Staff));
+        }).RequireAuthorization(o => o.RequireRole(Roles.Admin, Roles.Staff)).RequireRateLimiting("Per-User");
 
         // "Apagar" plano: desativa (Status = false) e fecha o buraco na ordem.
         // Não apaga de verdade porque contratos antigos ainda apontam para ele.
@@ -205,6 +205,6 @@ public static class PlansRoute
 
             await context.SaveChangesAsync();
             return Results.Ok();
-        }).RequireAuthorization(o => o.RequireRole(Roles.Admin, Roles.Staff));
+        }).RequireAuthorization(o => o.RequireRole(Roles.Admin, Roles.Staff)).RequireRateLimiting("Per-User");
     }
 }

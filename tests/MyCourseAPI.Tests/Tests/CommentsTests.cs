@@ -79,7 +79,7 @@ public class CommentsTests
         var student = await _api.NewStudentAsync();
         var commentId = await CommentAsync(student, lessonId);
 
-        var comments = await _api.Anonymous().GetAsync($"/Lessons/{lessonId}/Comments").ExpectJson();
+        var comments = await _api.Anonymous().GetAllPagesAsync($"/Lessons/{lessonId}/Comments");
 
         Assert.True(comments.ContainsId(commentId));
     }
@@ -92,8 +92,8 @@ public class CommentsTests
         var other = await _api.NewStudentAsync();
         var commentId = await CommentAsync(mine, lessonId);
 
-        var myList = await mine.Client.GetAsync("/Comments").ExpectJson();
-        var otherList = await other.Client.GetAsync("/Comments").ExpectJson();
+        var myList = await mine.Client.GetAllPagesAsync("/Comments");
+        var otherList = await other.Client.GetAllPagesAsync("/Comments");
 
         Assert.True(myList.ContainsId(commentId));
         Assert.False(otherList.ContainsId(commentId));
@@ -158,7 +158,7 @@ public class CommentsTests
 
         await student.Client.DeleteAsync($"/Lessons/{lessonId}/Comments/{commentId}").Expect(HttpStatusCode.OK);
 
-        var comments = await _api.Anonymous().GetAsync($"/Lessons/{lessonId}/Comments").ExpectJson();
+        var comments = await _api.Anonymous().GetAllPagesAsync($"/Lessons/{lessonId}/Comments");
         Assert.False(comments.ContainsId(commentId));
     }
 

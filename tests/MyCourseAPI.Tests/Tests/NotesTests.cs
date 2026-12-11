@@ -90,14 +90,14 @@ public class NotesTests
         var noteId = await NoteAsync(mine, lessonId, color: "Blue");
         await NoteAsync(other, lessonId);
 
-        var all = await mine.Client.GetAsync("/Notes").ExpectJson();
+        var all = await mine.Client.GetAllPagesAsync("/Notes");
         Assert.Single(all.Items());
         Assert.True(all.ContainsId(noteId));
 
-        var blue = await mine.Client.GetAsync("/Notes?color=Blue").ExpectJson();
+        var blue = await mine.Client.GetAllPagesAsync("/Notes?color=Blue");
         Assert.True(blue.ContainsId(noteId));
 
-        var red = await mine.Client.GetAsync("/Notes?color=Red").ExpectJson();
+        var red = await mine.Client.GetAllPagesAsync("/Notes?color=Red");
         Assert.Empty(red.Items());
     }
 

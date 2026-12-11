@@ -14,13 +14,13 @@ public static class CommentAnswersRoute
         {
             var answers = await context.CommentAnswers.Where(o => o.CommentId == id).ToListAsync();
             return Results.Ok(answers);
-        });
+        }).RequireRateLimiting("Per-User");
 
         app.MapGet("Comments/{id:guid}/Answers", async (DBContext context, Guid id) =>
         {
             var answers = await context.CommentAnswers.Where(o => o.CommentId == id).ToListAsync();
             return Results.Ok(answers);
-        });
+        }).RequireRateLimiting("Per-User");
 
         app.MapPost("Lessons/{videoId:guid}/Comments/{id:guid}/Answers", async (DBContext context, Guid videoId, Guid id, CommentAnswersRequests req, UserManager<Users> userManager, ClaimsPrincipal user) =>
         {
@@ -44,7 +44,7 @@ public static class CommentAnswersRoute
             context.CommentAnswers.Add(commentAnswer);
             await context.SaveChangesAsync();
             return Results.Ok(commentAnswer);
-        }).RequireAuthorization();
+        }).RequireAuthorization().RequireRateLimiting("Per-User");
 
         app.MapPut("Lessons/{videoId:guid}/Comments/{commentId:guid}/Answers/{id:guid}", async (DBContext context, Guid commentId, Guid id, CommentAnswersRequests req, UserManager<Users> userManager, ClaimsPrincipal user) =>
         {
@@ -72,7 +72,7 @@ public static class CommentAnswersRoute
 
             await context.SaveChangesAsync();
             return Results.Ok(commentAnswer);
-        }).RequireAuthorization();
+        }).RequireAuthorization().RequireRateLimiting("Per-User");
 
         app.MapDelete("Lessons/{videoId:guid}/Comments/{commentId:guid}/Answers/{id:guid}", async (DBContext context, Guid commentId, Guid id, UserManager<Users> userManager, ClaimsPrincipal user) =>
         {
@@ -87,6 +87,6 @@ public static class CommentAnswersRoute
             context.CommentAnswers.Remove(commentAnswer);
             await context.SaveChangesAsync();
             return Results.Ok();
-        }).RequireAuthorization();
+        }).RequireAuthorization().RequireRateLimiting("Per-User");
     }
 }

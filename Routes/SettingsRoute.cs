@@ -51,7 +51,7 @@ public static class SettingsRoute
 
             var settings = await GetOrCreateAsync(context, userId.Value);
             return Results.Ok(ToResponse(settings));
-        });
+        }).RequireRateLimiting("Per-User");
 
         // Alterar (só o que vier preenchido). Serve também para importar as
         // configurações que a pessoa já tinha no navegador logo depois de criar a conta.
@@ -76,7 +76,7 @@ public static class SettingsRoute
 
             await context.SaveChangesAsync();
             return Results.Ok(ToResponse(settings));
-        });
+        }).RequireRateLimiting("Per-User");
 
         // Voltar tudo para o padrão
         app.MapPost("Settings/Reset", async (DBContext context, UserManager<Users> userManager, ClaimsPrincipal user) =>
@@ -89,6 +89,6 @@ public static class SettingsRoute
 
             await context.SaveChangesAsync();
             return Results.Ok(ToResponse(settings));
-        });
+        }).RequireRateLimiting("Per-User");
     }
 }

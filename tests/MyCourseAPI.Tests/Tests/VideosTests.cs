@@ -50,7 +50,7 @@ public class VideosTests
         var created = await admin.PostAsJsonAsync("/Controlpanel/Lessons", Body(topicId, order: 1)).ExpectJson();
 
         Assert.Equal(1, created.Int("order"));
-        var panel = await admin.GetAsync("/Controlpanel/Lessons").ExpectJson();
+        var panel = await admin.GetAllPagesAsync("/Controlpanel/Lessons");
         Assert.Equal(existingOrder + 1, panel.ById(existing.GuidOf("id")).Int("order"));
     }
 
@@ -98,7 +98,7 @@ public class VideosTests
         var topicId = await _api.TopicIdAsync(Matters.Física);
         var lessonId = await _api.CreateLessonAsync(topicId);
 
-        var panel = await admin.GetAsync("/Controlpanel/Lessons").ExpectJson();
+        var panel = await admin.GetAllPagesAsync("/Controlpanel/Lessons");
 
         var lesson = panel.ById(lessonId);
         Assert.False(string.IsNullOrWhiteSpace(lesson.Str("topicName")));

@@ -31,6 +31,7 @@ No VS Code, a extensão **C# Dev Kit** mostra os testes na aba "Testing".
 | `QuestionsTests` | `Topics`, `Questions`, `Questions/{id}`, `Questions/{id}/Resolution` |
 | `QuestionAnswersTests` | `Questions/{id}/Answers`, `Questions/Answers/Mine` |
 | `ListsTests` | `Lists`, `Lists/{id}`, `Resolutions`, `Pdf`, `Lists/Custom`, `Lists/Mine` |
+| `PagingTests` | Paginação: formato `{ total, page, pageSize, items }`, limites, ordem e filtros das listas paginadas |
 | `ExceptionHandlerTests` | A classe `GlobalExceptionHandler` sozinha: 500, 409, 400 e cancelamento, sem vazar detalhes em produção |
 | `ErrorHandlingPipelineTests` | O tratamento de erros ligado na API: um erro de verdade vira `ProblemDetails`, e 401/403/404 ganham corpo JSON |
 

@@ -1,3 +1,4 @@
+using MyCourse.Services;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -36,7 +37,7 @@ public static class VideosRoute
                 return RouteHelpers.NoAccess();
 
             return Results.Ok(video);
-        }).RequireAuthorization();
+        }).RequireAuthorization().RequireRateLimiting("Per-User");
 
         // Catálogo da matéria: todo aluno vê os títulos, mas o link do vídeo só vem para quem tem plano
         app.MapGet("Lessons", async (DBContext context, Matters? mat, int? branchId, int? topicId, UserManager<Users> userManager, ClaimsPrincipal user) =>
@@ -73,12 +74,22 @@ public static class VideosRoute
                 })
                 .ToListAsync();
             return Results.Ok(videos);
-        }).RequireAuthorization();
+        }).RequireAuthorization().RequireRateLimiting("Per-User");
 
-        app.MapGet("Controlpanel/Lessons", async (DBContext context) =>
+        // Painel da equipe, paginado. Filtros opcionais: matter, topicId e search (parte do título)
+        app.MapGet("Controlpanel/Lessons", async (DBContext context, Matters? matter, int? topicId, string? search, int? page, int? pageSize) =>
         {
-            var videos = await context.Videos
-                .OrderBy(v => v.Order)
+            var query = context.Videos.AsQueryable();
+            if (matter != null) query = query.Where(v => v.Topic.Branch.Matter == matter);
+            if (topicId != null) query = query.Where(v => v.TopicId == topicId);
+            if (!string.IsNullOrWhiteSpace(search))
+            {
+                var text = search.Trim();
+                query = query.Where(v => v.Title.Contains(text));
+            }
+
+            var videos = await query
+                .OrderBy(v => v.Order).ThenBy(v => v.Id)
                 .Select(v => new
                 {
                     v.Id, v.Title, v.Description, v.Order, v.Duration, v.Url, v.TopicId,
@@ -87,9 +98,9 @@ public static class VideosRoute
                     BranchName = v.Topic.Branch.Name,
                     Matter = v.Topic.Branch.Matter
                 })
-                .ToListAsync();
+                .ToPagedAsync(page, pageSize);
             return Results.Ok(videos);
-        }).RequireAuthorization(o => o.RequireRole(Roles.Admin, Roles.Staff));
+        }).RequireAuthorization(o => o.RequireRole(Roles.Admin, Roles.Staff)).RequireRateLimiting("Per-User");
 
         app.MapPost("Controlpanel/Lessons", async (DBContext context, VideosRequest req, UserManager<Users> userManager, ClaimsPrincipal user) =>
         {
@@ -119,7 +130,7 @@ public static class VideosRoute
             context.Videos.Add(video);
             await context.SaveChangesAsync();
             return Results.Ok(video);
-        }).RequireAuthorization(o => o.RequireRole(Roles.Admin, Roles.Staff));
+        }).RequireAuthorization(o => o.RequireRole(Roles.Admin, Roles.Staff)).RequireRateLimiting("Per-User");
 
         app.MapPut("Controlpanel/Lessons/{id:guid}", async (DBContext context, Guid id, VideosRequest req) =>
         {
@@ -137,7 +148,7 @@ public static class VideosRoute
 
             await context.SaveChangesAsync();
             return Results.Ok(video);
-        }).RequireAuthorization(o => o.RequireRole(Roles.Admin, Roles.Staff));
+        }).RequireAuthorization(o => o.RequireRole(Roles.Admin, Roles.Staff)).RequireRateLimiting("Per-User");
 
         app.MapDelete("Controlpanel/Lessons/{id:guid}", async (DBContext context, Guid id) =>
         {
@@ -148,6 +159,6 @@ public static class VideosRoute
             context.Videos.Remove(video);
             await context.SaveChangesAsync();
             return Results.Ok();
-        }).RequireAuthorization(o => o.RequireRole(Roles.Admin, Roles.Staff));
+        }).RequireAuthorization(o => o.RequireRole(Roles.Admin, Roles.Staff)).RequireRateLimiting("Per-User");
     }
 }

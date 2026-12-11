@@ -8,7 +8,7 @@
 POST {{host}}/login
 Content-Type: application/json
 
-{ "email": "admin@exemplo.com", "password": "Admin@12345" }
+{ "email": "", "password": "" }
 
 ### 1b. Meus papéis (esperado: "Admin" em InDatabase E em InToken)
 GET {{host}}/Profile/Roles

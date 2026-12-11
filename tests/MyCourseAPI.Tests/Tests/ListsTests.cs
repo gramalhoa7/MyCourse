@@ -83,7 +83,7 @@ public class ListsTests
         var listId = await _api.CreateListAsync(Matters.Matemática, questions);
         var student = await _api.NewStudentAsync();
 
-        var lists = await student.Client.GetAsync("/Lists").ExpectJson();
+        var lists = await student.Client.GetAllPagesAsync("/Lists");
 
         Assert.True(lists.ContainsId(listId));
     }
@@ -97,11 +97,11 @@ public class ListsTests
         var physicsList = await _api.CreateListAsync(Matters.Física, physics, preList: true);
         var student = await _api.NewStudentAsync();
 
-        var onlyPhysics = await student.Client.GetAsync($"/Lists?matter={TestData.Q(Matters.Física)}").ExpectJson();
+        var onlyPhysics = await student.Client.GetAllPagesAsync($"/Lists?matter={TestData.Q(Matters.Física)}");
         Assert.True(onlyPhysics.ContainsId(physicsList));
         Assert.False(onlyPhysics.ContainsId(mathList));
 
-        var pre = await student.Client.GetAsync("/Lists?preList=true").ExpectJson();
+        var pre = await student.Client.GetAllPagesAsync("/Lists?preList=true");
         Assert.True(pre.ContainsId(physicsList));
         Assert.False(pre.ContainsId(mathList));
     }
@@ -118,10 +118,10 @@ public class ListsTests
         await otherObjective.Client.PatchJsonAsync("/Profile", new { objective = "Enem" }).Expect(HttpStatusCode.OK);
         await matching.Client.PatchJsonAsync("/Profile", new { objective = "ITA_IME" }).Expect(HttpStatusCode.OK);
 
-        Assert.False((await withoutObjective.Client.GetAsync("/Lists").ExpectJson()).ContainsId(listId));
-        Assert.False((await otherObjective.Client.GetAsync("/Lists").ExpectJson()).ContainsId(listId));
-        Assert.True((await matching.Client.GetAsync("/Lists").ExpectJson()).ContainsId(listId));
-        Assert.True((await staff.Client.GetAsync("/Lists").ExpectJson()).ContainsId(listId));
+        Assert.False((await withoutObjective.Client.GetAllPagesAsync("/Lists")).ContainsId(listId));
+        Assert.False((await otherObjective.Client.GetAllPagesAsync("/Lists")).ContainsId(listId));
+        Assert.True((await matching.Client.GetAllPagesAsync("/Lists")).ContainsId(listId));
+        Assert.True((await staff.Client.GetAllPagesAsync("/Lists")).ContainsId(listId));
     }
 
     [Fact]
@@ -293,7 +293,7 @@ public class ListsTests
         await staff.Client.PutAsJsonAsync($"/Lists/{listId}", Body(Matters.Matemática, questions, objectives: new[] { "ITA_IME" }))
             .Expect(HttpStatusCode.OK);
 
-        var lists = await staff.Client.GetAsync("/Lists").ExpectJson();
+        var lists = await staff.Client.GetAllPagesAsync("/Lists");
         Assert.Equal(new[] { "ITA_IME" }, lists.ById(listId).GetProperty("objectives").Strings());
     }
 
@@ -387,7 +387,7 @@ public class ListsTests
         Assert.False((await other.Client.GetAsync("/Lists/Mine").ExpectJson()).ContainsId(id));
 
         // Não aparece no catálogo oficial, abre para o dono e dá 404 para os outros
-        Assert.False((await student.Client.GetAsync("/Lists").ExpectJson()).ContainsId(id));
+        Assert.False((await student.Client.GetAllPagesAsync("/Lists")).ContainsId(id));
         await student.Client.GetAsync($"/Lists/{id}").Expect(HttpStatusCode.OK);
         await other.Client.GetAsync($"/Lists/{id}").Expect(HttpStatusCode.NotFound);
     }

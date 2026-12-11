@@ -74,8 +74,8 @@ public class SupportsTests
         var other = await _api.NewStudentAsync();
         var id = await CreateSupportAsync(mine, subjectId);
 
-        var myList = await mine.Client.GetAsync("/Supports").ExpectJson();
-        var otherList = await other.Client.GetAsync("/Supports").ExpectJson();
+        var myList = await mine.Client.GetAllPagesAsync("/Supports");
+        var otherList = await other.Client.GetAllPagesAsync("/Supports");
 
         Assert.True(myList.ContainsId(id));
         Assert.False(otherList.ContainsId(id));
@@ -126,7 +126,7 @@ public class SupportsTests
 
         await student.Client.GetAsync("/Supports/All").Expect(HttpStatusCode.Forbidden);
 
-        var all = await support.Client.GetAsync("/Supports/All").ExpectJson();
+        var all = await support.Client.GetAllPagesAsync("/Supports/All");
         Assert.True(all.ContainsId(id));
     }
 

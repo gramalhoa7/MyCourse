@@ -1,3 +1,4 @@
+using MyCourse.Services;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
@@ -69,7 +70,7 @@ public static class ContractsRoute
                 await context.SaveChangesAsync();
 
             return Results.Ok(ToResponse(contract, DateTime.UtcNow));
-        }).RequireAuthorization();
+        }).RequireAuthorization().RequireRateLimiting("Per-User");
 
         // Meus contratos (do mais recente para o mais antigo)
         app.MapGet("Contracts/Mine", async (DBContext context, UserManager<Users> userManager, ClaimsPrincipal user) =>
@@ -86,7 +87,7 @@ public static class ContractsRoute
 
             var now = DateTime.UtcNow;
             return Results.Ok(contracts.Select(c => ToResponse(c, now)));
-        }).RequireAuthorization();
+        }).RequireAuthorization().RequireRateLimiting("Per-User");
 
         // Resumo do acesso de quem está logado: o front usa para destravar ou trancar telas
         app.MapGet("Contracts/Access", async (DBContext context, UserManager<Users> userManager, ClaimsPrincipal user) =>
@@ -121,10 +122,10 @@ public static class ContractsRoute
                 ExpiresAt = lifetime ? null : current.Max(c => c.EndDate),   // fim do contrato mais longo
                 Matters = matters
             });
-        }).RequireAuthorization();
+        }).RequireAuthorization().RequireRateLimiting("Per-User");
 
-        // Equipe: lista contratos (filtro opcional por status), os 100 mais recentes
-        app.MapGet("Contracts", async (DBContext context, ContractStatus? status) =>
+        // Equipe: lista contratos (filtro opcional por status), do mais recente para o mais antigo
+        app.MapGet("Contracts", async (DBContext context, ContractStatus? status, int? page, int? pageSize) =>
         {
             var query = context.Contracts.AsNoTracking().AsQueryable();
             if (status != null) query = query.Where(c => c.Status == status);
@@ -132,18 +133,17 @@ public static class ContractsRoute
             var contracts = await query
                 .Include(c => c.Plan).ThenInclude(p => p.PlanMatters)
                 .Include(c => c.User)
-                .OrderByDescending(c => c.CreatedAt)
-                .Take(100)
-                .ToListAsync();
+                .OrderByDescending(c => c.CreatedAt).ThenBy(c => c.Id)
+                .ToPagedAsync(page, pageSize);
 
             var now = DateTime.UtcNow;
-            return Results.Ok(contracts.Select(c => new
+            return Results.Ok(contracts.Map(c => new
             {
                 Contract = ToResponse(c, now),
                 UserId = c.UserId,
                 UserEmail = c.User.Email
             }));
-        }).RequireAuthorization(o => o.RequireRole(Roles.Admin, Roles.Staff));
+        }).RequireAuthorization(o => o.RequireRole(Roles.Admin, Roles.Staff)).RequireRateLimiting("Per-User");
 
         // Equipe: confirma o pagamento de um contrato pendente
         app.MapPost("Contracts/{id:guid}/Confirm", async (DBContext context, Guid id, UserManager<Users> userManager) =>
@@ -159,7 +159,7 @@ public static class ContractsRoute
 
             await ActivateAsync(context, userManager, contract);
             return Results.Ok(ToResponse(contract, DateTime.UtcNow));
-        }).RequireAuthorization(o => o.RequireRole(Roles.Admin, Roles.Staff));
+        }).RequireAuthorization(o => o.RequireRole(Roles.Admin, Roles.Staff)).RequireRateLimiting("Per-User");
 
         // Cancelar: o dono cancela o que ainda está pendente; a equipe cancela qualquer um
         app.MapPost("Contracts/{id:guid}/Cancel", async (DBContext context, Guid id, UserManager<Users> userManager, ClaimsPrincipal user) =>
@@ -182,6 +182,6 @@ public static class ContractsRoute
             contract.Status = ContractStatus.Cancelled;
             await context.SaveChangesAsync();
             return Results.Ok(ToResponse(contract, DateTime.UtcNow));
-        }).RequireAuthorization();
+        }).RequireAuthorization().RequireRateLimiting("Per-User");
     }
 }

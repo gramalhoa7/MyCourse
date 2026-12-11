@@ -107,7 +107,7 @@ public static class QuestionsRoute
                 .ToListAsync();
 
             return Results.Ok(branches);
-        });
+        }).RequireRateLimiting("Per-User");
 
         // Banco de questões para a equipe (com filtros e páginas)
         app.MapGet("Questions", async (DBContext context, UserManager<Users> userManager, ClaimsPrincipal user,
@@ -144,7 +144,7 @@ public static class QuestionsRoute
                 .ToListAsync();
 
             return Results.Ok(new { total, page = current, pageSize = size, items });
-        });
+        }).RequireRateLimiting("Per-User");
 
         // Uma questão completa, com gabarito (para a tela de edição da equipe)
         app.MapGet("Questions/{id:int}", async (DBContext context, int id, UserManager<Users> userManager, ClaimsPrincipal user) =>
@@ -176,7 +176,7 @@ public static class QuestionsRoute
                     .OrderBy(a => a.Letter)
                     .Select(a => new { a.Id, a.Letter, a.Content, a.ImageUrl, a.IsCorrect })
             });
-        });
+        }).RequireRateLimiting("Per-User");
 
         // Resolução da questão: é para onde os links do gabarito do PDF levam.
         // Exige login e plano que libere a matéria da questão.
@@ -206,7 +206,7 @@ public static class QuestionsRoute
             if (!await context.HasAccessAsync(user, userId.Value, resolution.Matter))
                 return RouteHelpers.NoAccess();
             return Results.Ok(resolution);
-        });
+        }).RequireRateLimiting("Per-User");
 
         // Criar questão com as alternativas numa chamada só
         app.MapPost("Questions", async (DBContext context, QuestionsRequest req, UserManager<Users> userManager, ClaimsPrincipal user) =>
@@ -232,7 +232,7 @@ public static class QuestionsRoute
             await context.SaveChangesAsync();
 
             return Results.Ok(new { question.Id });
-        });
+        }).RequireRateLimiting("Per-User");
 
         // Editar questão. Alternativas de letras que continuam existindo são atualizadas (mantêm o Id);
         // as que sumiram são apagadas e as novas são criadas.
@@ -276,7 +276,7 @@ public static class QuestionsRoute
 
             await context.SaveChangesAsync();
             return Results.Ok(new { question.Id });
-        });
+        }).RequireRateLimiting("Per-User");
 
         // Apagar questão (não deixa apagar se ela estiver em alguma lista)
         app.MapDelete("Questions/{id:int}", async (DBContext context, int id, UserManager<Users> userManager, ClaimsPrincipal user) =>
@@ -294,6 +294,6 @@ public static class QuestionsRoute
             context.Questions.Remove(question);   // as alternativas saem junto (cascata)
             await context.SaveChangesAsync();
             return Results.Ok();
-        });
+        }).RequireRateLimiting("Per-User");
     }
 }
